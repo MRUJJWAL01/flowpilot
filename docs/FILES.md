@@ -43,8 +43,48 @@ Redundant .gitkeep files were removed from populated backend model, validator, a
 
 ## Preserved application scope
 
-The frontend retains the existing real connectivity screen and its loading/error/retry states. No authentication pages or business screens were added. Its query client already disables mutation retries; account forms must use pending submission states when implemented.
+The frontend now includes authentication, a real account dashboard and account settings. Pending form states prevent duplicate submissions, and authentication requests are not automatically retried. Business-domain screens remain outside scope.
 
 Health/readiness, plan constants, independent manifests/lockfiles and reserved future-domain folders remain. No root npm workspace, TypeScript migration, Redis, payment processing, crawler, scheduler or AI integration was added.
 
 Generated dist, dependencies, binary caches, logs, test databases, local environment files and Git metadata are excluded from source tracking. No deployment, upload, remote change, commit or push was performed.
+
+## Frontend application files
+
+Added:
+
+| Area | Files |
+| --- | --- |
+| API transport | frontend/src/api/authClient.js, frontend/src/api/apiErrors.js |
+| Session ownership | frontend/src/services/tokenStore.js, frontend/src/services/authSession.service.js, frontend/src/services/resetToken.js |
+| Context and hooks | frontend/src/context/AuthContext.jsx, frontend/src/context/authContext.js, frontend/src/hooks/useAuth.js, frontend/src/hooks/useFormAction.js, frontend/src/hooks/useCooldown.js |
+| Constants | frontend/src/constants/auth.js, frontend/src/constants/roles.js, frontend/src/constants/routes.js |
+| Form utilities | frontend/src/utils/validation.js, frontend/src/utils/safeRedirect.js, frontend/src/utils/formatters.js |
+| Shared UI | frontend/src/components/ui/Input.jsx, PasswordInput.jsx, Label.jsx, FormField.jsx, Alert.jsx, Avatar.jsx, Modal.jsx, Dropdown.jsx |
+| Shared behavior | frontend/src/components/common/BrandLogo.jsx, LoadingScreen.jsx, SessionState.jsx, FormInput.jsx, FormError.jsx, AuthNotices.jsx, ConfirmDialog.jsx |
+| Layout | frontend/src/components/layout/AuthLayout.jsx, Sidebar.jsx, Header.jsx, Navigation.jsx, MobileNavigation.jsx, UserMenu.jsx, navigation.js |
+| Guards | frontend/src/routes/ProtectedRoute.jsx, PublicOnlyRoute.jsx, RoleRoute.jsx, RootRoute.jsx |
+| Authentication | frontend/src/features/auth/auth.api.js, auth.schemas.js; components/LoginForm.jsx, RegisterForm.jsx, ForgotPasswordForm.jsx, ResetPasswordForm.jsx; pages/LoginPage.jsx, RegisterPage.jsx, ForgotPasswordPage.jsx, ResetPasswordPage.jsx |
+| Dashboard | frontend/src/features/dashboard/pages/DashboardPage.jsx |
+| Settings | frontend/src/features/settings/settings.api.js, settings.schemas.js; components/ProfileForm.jsx, ChangePasswordForm.jsx, SessionSettings.jsx; pages/SettingsPage.jsx |
+| Error page | frontend/src/pages/ForbiddenPage.jsx |
+| Unit/interaction tests | frontend/src/tests/setup.js, helpers.jsx, validation.test.jsx, routing.test.jsx, authSession.test.js, apiClient.test.js, authForms.test.jsx, settings.test.jsx, restoration.test.jsx |
+| Real browser verification | backend/scripts/verifyFrontend.js, backend/scripts/qa/browserClient.js |
+| Documentation | docs/FRONTEND.md |
+
+Within each grouped row, filenames without a repeated directory retain the row's preceding directory.
+
+Updated frontend files:
+
+- src/api/apiClient.js: bearer handling, one eligible expiration replay, normalized errors and generation checks.
+- src/components/ui/Button.jsx, Card.jsx and LoadingSpinner.jsx: shared design tokens and consistent control behavior.
+- src/components/layout/AppLayout.jsx: desktop/mobile account layout.
+- src/routes/AppRoutes.jsx and src/pages/NotFoundPage.jsx: implemented routes and appropriate recovery navigation.
+- src/providers/AppProviders.jsx and queryClient.js: authentication subscription, private-cache cleanup and retry policy.
+- src/config/env.js, src/index.css, .env.example, vite.config.js and public/favicon.svg: proxy configuration, design tokens, original brand icon, testing and build chunks.
+- package.json/package-lock.json: frontend test script and development-only test dependencies.
+- README.md: frontend setup and architecture links.
+
+Removed the old diagnostic HomePage.jsx and redundant .gitkeep files from populated frontend auth/dashboard/context/hooks/constants directories. Reusable pre-existing utilities remain available, but no connectivity diagnostic widget appears on normal application pages.
+
+Root README.md, DECISIONS.md, SECURITY.md, docs/AUTHENTICATION.md, docs/VERIFICATION.md and this inventory now describe the implemented frontend. Backend HTTP contracts and persistence schemas remain unchanged; only the isolated browser verification scripts were added to the backend.

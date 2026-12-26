@@ -1,7 +1,18 @@
 # FlowPilot frontend
 
-React/Vite JavaScript application. See [the project README](../README.md) for setup, architecture, API configuration, verification and feature status.
+React/Vite application with authentication, an account dashboard and responsive account settings.
 
-Run npm.cmd ci, copy .env.example to .env only if needed, then npm.cmd run dev. The development server listens on port 5173. Use npm.cmd run lint and npm.cmd run build to verify changes.
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
 
-The homepage checks the real API health endpoint; authentication, dashboards and business modules are not yet implemented.
+Configure the backend first using the [project README](../README.md). The frontend defaults to /api/v1 through the Vite proxy on port 5173; frontend/.env.example documents optional overrides.
+
+```powershell
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+```
+
+See [frontend architecture, routes, session behavior and local verification](../docs/FRONTEND.md). Access credentials remain in memory, refresh credentials use HttpOnly cookies, and registration/login are never automatically retried.

@@ -4,7 +4,7 @@
 
 User and RefreshSession persistence, registration/login endpoints, JWT issuance/verification, atomic refresh rotation, replay revocation, logout, password recovery/change, profiles and administrator management are implemented and tested against MongoDB. These are the only authentication models.
 
-No frontend account screens, payment/subscription state, crawler or job scheduler is implemented.
+Frontend account screens are documented in FRONTEND.md. Payment/subscription state, crawler and job scheduler remain unimplemented.
 
 ## Routes
 
@@ -62,7 +62,7 @@ Registration relies on the unique normalized email index. Repeating the request 
 
 Each successful login creates an independent session. An explicit retry after a lost response may therefore leave another session until expiry or logout-all. There is no request ledger or exactly-once session issuance guarantee.
 
-No registration/login request is automatically retried. Frontend mutation retries are disabled; future forms must disable submission while pending and preserve entered values after errors. Full rationale is in DECISIONS.md.
+No registration/login request is automatically retried. Frontend mutation retries are disabled; forms disable submission while pending and preserve entered values after errors. Full rationale is in DECISIONS.md.
 
 ## Token and session lifecycle
 
@@ -84,7 +84,7 @@ Forgot-password always returns the same generic public result. Disabled users do
 
 EMAIL_PROVIDER=console does not deliver email. ALLOW_CONSOLE_RESET_LINKS=false disables reset-link output. For deliberate local development, set it to true and restart: the console transport prints the link outside normal structured logs. It is not allowed in production. A real delivery adapter is still required for production password recovery.
 
-Links use the trusted FRONTEND_URL and /reset-password#token=..., not the request Host header. The eventual frontend reads the fragment, removes it from browser history, submits the token in the JSON body and avoids logging it.
+Links use the trusted FRONTEND_URL and /reset-password#token=..., not the request Host header. The frontend captures the fragment in memory, removes it from browser history, submits the token in the JSON body and avoids logging it. Reload after removal offers a new-link action; reopening a legitimate fragment in the same tab is supported.
 
 ## Administrator controls
 
@@ -180,6 +180,6 @@ For replay verification, retain an old refresh cookie in a process variable, rot
 
 ## Frontend integration contract
 
-Use Axios with credentials, the custom header on mutations and Authorization: Bearer for protected calls. Use React Hook Form and Zod, show field errors, preserve input after failures and disable submission while pending. Registration/login mutations must keep retry disabled and must not be replayed by interceptors. Keep access tokens in memory. Restore sessions through refresh and then /auth/me. Use a single in-flight refresh and coordinate tabs where feasible. Do not retry refresh blindly: strict replay protection intentionally fails closed. Clear client state after logout or unrecoverable session failure and redirect to login when account screens exist.
+Use Axios with credentials, the custom header on mutations and Authorization: Bearer for protected calls. Use React Hook Form and Zod, show field errors, preserve input after failures and disable submission while pending. Registration/login mutations must keep retry disabled and must not be replayed by interceptors. Keep access tokens in memory. Restore sessions through refresh and then /auth/me. Use a single in-flight refresh and coordinate tabs where feasible. Do not retry refresh blindly: strict replay protection intentionally fails closed. The implemented frontend clears client state after logout or unrecoverable session failure and redirects to login. See FRONTEND.md for cross-tab coordination, eligible expiration replays and failed sign-out recovery.
 
 Prefer a same-origin /api deployment proxy. Cross-site SameSite=None requires HTTPS and the same CSRF checks, and may still be blocked by browser third-party cookie policy.

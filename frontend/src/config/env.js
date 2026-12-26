@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { logs } from '../utils/logs.js'
 
 const schema = z.object({
-  VITE_API_BASE_URL: z.string().default('http://localhost:5000/api/v1').refine((value) => {
+  VITE_API_BASE_URL: z.string().default('/api/v1').refine((value) => {
     if (/^\/(?!\/)[^?#\\\s]*$/.test(value)) return true
     try {
       const url = new URL(value)

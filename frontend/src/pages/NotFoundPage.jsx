@@ -1,15 +1,14 @@
 import { Link } from 'react-router-dom'
-import Card from '../components/ui/Card.jsx'
-import EmptyState from '../components/common/EmptyState.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import BrandLogo from '../components/common/BrandLogo.jsx'
+import { ROUTES } from '../constants/routes.js'
 
 export default function NotFoundPage() {
-  return (
-    <main id="main" className="mx-auto w-full max-w-xl flex-1 px-6 py-20">
-      <Card>
-        <EmptyState title="Page not found">
-          <Link to="/" className="inline-flex min-h-11 items-center rounded-lg bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700">Back to home</Link>
-        </EmptyState>
-      </Card>
-    </main>
-  )
+  const { isAuthenticated } = useAuth()
+  return <main id="main" className="mx-auto flex min-h-svh max-w-md flex-col items-start justify-center gap-5 px-5">
+    <BrandLogo /><h1 className="text-2xl font-semibold tracking-tight">Page not found</h1>
+    <Link to={isAuthenticated ? ROUTES.dashboard : ROUTES.login} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover">
+      {isAuthenticated ? 'Back to dashboard' : 'Back to sign in'}
+    </Link>
+  </main>
 }

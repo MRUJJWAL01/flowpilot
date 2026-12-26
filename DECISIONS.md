@@ -24,7 +24,7 @@ Registration relies on the database unique index for normalized email. Concurren
 
 Login creates an independent session for every successful explicit request. If its response is lost and the user retries, another session can be created. An unused session remains until expiry or revocation; logout-all invalidates all older sessions. Neither registration nor login promises response replay or exactly-once session issuance.
 
-Neither operation is automatically retried by the backend. The existing frontend query client disables mutation retries, and future account forms must use pending states to prevent duplicate submissions, preserve input after errors and avoid retry interceptors for these operations. Frontend account forms are not implemented yet.
+Neither operation is automatically retried by the backend or frontend. Account forms use pending states plus an immediate submission guard, preserve input after errors and have no retry interceptor for these operations. The query client also disables mutation retries.
 
 This is an explicit exception to general create-request idempotency. Additional persistence requires a clear business requirement and approval; payment/webhook idempotency remains a separate requirement when those features exist.
 
@@ -36,13 +36,13 @@ A cached dummy bcrypt hash supports comparable verification work for nonexistent
 
 ## Access and refresh tokens
 
-Access JWTs are returned in JSON and intended for frontend memory only. Refresh JWTs remain in an HttpOnly host-only cookie; only their SHA-256 hashes are stored. Tokens have distinct secrets/audiences, explicit HS256 restrictions, issuer verification, purpose claims, expiry and random identifiers.
+Access JWTs are returned in JSON and retained only in frontend memory. Refresh JWTs remain in an HttpOnly host-only cookie; only their SHA-256 hashes are stored. Tokens have distinct secrets/audiences, explicit HS256 restrictions, issuer verification, purpose claims, expiry and random identifiers.
 
 One RefreshSession document represents a device/login family. Refresh expiry is bounded by its original absolute deadline, so rotation does not extend sessions indefinitely. Cookie lifetime uses the remaining session lifetime.
 
 A successful rotation atomically matches identity, current hash, expected counter, authVersion, expiry and revocation state. A valid signed stale token revokes the family. Malformed/forged tokens and mismatched user/session identities do not revoke unrelated sessions.
 
-Strict replay policy means simultaneous refreshes can revoke a session after one wins the rotation. The eventual frontend must serialize refresh work and coordinate browser tabs; the server does not weaken replay protection to accommodate concurrency bugs.
+Strict replay policy means simultaneous refreshes can revoke a session after one wins the rotation. The frontend serializes cookie-changing work, shares a single refresh promise per tab and uses Web Locks across supported browser tabs. BroadcastChannel carries credential-free account events. Without reliable cross-tab locking, concurrent tabs can still encounter replay rejection; backend replay protection remains unchanged.
 
 ## Live authorization and invalidation
 
@@ -86,4 +86,28 @@ Vitest/Supertest tests use actual disposable MongoDB for indexes, refresh/reset 
 
 Agenda/MongoDB persistence remains planned, reusing the existing datastore without adding Redis solely for background work. No jobs, payment processing, crawler or AI calls run. Existing plan constants remain immutable backend policy without invented prices.
 
-Frontend authentication, real email delivery, deployment/CI and broader infrastructure verification remain outstanding. A stopped/sleeping backend cannot perform continuous scheduled work.
+Real email delivery, business modules, deployment/CI and broader production infrastructure verification remain outstanding. A stopped/sleeping backend cannot perform continuous scheduled work.
+
+## Frontend session ownership and requests
+
+One module owns the session snapshot and promise coordination; AuthContext subscribes with useSyncExternalStore. This avoids duplicate user authorities and StrictMode initialization requests. INITIALIZING prevents private content or sign-in flashes, ERROR permits explicit network recovery, and a successful current-user response establishes authorization state.
+
+Session generations advance on sign-out/account switching. Requests capture their generation, and late responses cannot restore credentials or update another account's interface. Sign-out cancels and removes private query data. The API client refuses absolute request destinations before network dispatch, preventing bearer credentials from being forwarded to arbitrary hosts.
+
+The authentication transport has no automatic refresh/retry interceptor. The general client renews only ACCESS_TOKEN_EXPIRED/401, shares concurrent renewals and replays each eligible request once. Safe reads qualify; mutations explicitly opt in only when that error establishes rejection in authentication middleware before domain work. Ambiguous network failures are never replayed.
+
+## Browser coordination and failed sign-out
+
+An exclusive Web Lock serializes browser cookie-changing operations before requests are sent. Pending acquisition is bounded by the configured API timeout so a suspended tab cannot leave the interface waiting indefinitely. Denial before acquisition falls back to the local queue; failed work after acquisition is never retried through that fallback. BroadcastChannel shares only event types and ephemeral sender IDs; receiving tabs verify their own user rather than receiving credentials. Without Web Locks there is only per-tab serialization, and without BroadcastChannel there are no immediate cross-tab notifications. These browser limitations do not weaken server replay or live-status checks.
+
+Web Locks require a supported secure context. See the [Web Locks documentation](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) and [Broadcast Channel documentation](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API). A same-origin HTTPS API proxy remains the preferred production topology; Vite's proxy is development-only.
+
+Local sign-out is immediate, while server revocation is confirmed separately. On failure, a visible notice and explicit retry remain available; the client cannot clear an HttpOnly cookie itself. A browser reload after failed revocation may restore a still-valid server session. An expired access credential may be renewed solely to finish logout-all without restoring authenticated UI.
+
+## Forms and interface primitives
+
+React Hook Form and Zod provide consistent field validation, backend error mapping and pending-state handling. Constraints match the backend, including Unicode names, normalized email and bcrypt's UTF-8 byte ceiling. Password confirmation is frontend-only, and read-only email never enters profile payloads.
+
+The light design system uses centralized Tailwind color tokens, shared controls, semantic navigation and an original SVG brand icon. Desktop navigation exposes only implemented routes; mobile navigation and confirmations use native dialog with an explicit Tab loop, Escape handling and focus restoration. The keyboard loop was added after live Chrome verification exposed focus leaving the last dialog action.
+
+Larger route pages load lazily and validation dependencies have a separate build chunk. No component framework, global state library or persistent authentication cache was added. Frontend unit tests use controlled API mocks; separate Chrome verification exercises the actual backend and isolated MongoDB.

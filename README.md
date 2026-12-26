@@ -4,7 +4,7 @@ FlowPilot is a SaaS product for website auditing, monitoring and AI-powered reco
 
 The backend includes validated configuration, health/readiness probes, persistent user/session models, password and token services, refresh rotation, session revocation, password recovery, profile management and administrator account management. Registration/login HTTP endpoints are enabled and tested against an isolated MongoDB database.
 
-The React application currently displays real service connectivity. Authentication pages, billing, website management, crawling, audit reports, scheduling and AI integrations are not implemented.
+The React application includes sign-in, registration, password recovery, session restoration, a responsive account dashboard and account settings. Billing, website management, crawling, audit reports, scheduling, administrative user-management screens and AI integrations remain unimplemented.
 
 ## Architecture
 
@@ -50,13 +50,14 @@ flowpilot/
       routes/
       services/
       utils/
-      features/           # reserved domain features
+      features/           # auth, dashboard, settings and reserved future domains
     .env.example
     package.json
     package-lock.json
   docs/
     openapi.yaml
     AUTHENTICATION.md
+    FRONTEND.md
     VERIFICATION.md
     FILES.md
   README.md
@@ -70,7 +71,7 @@ Routes define HTTP policy; controllers translate requests/responses; services ow
 
 Node.js 24.18.0, npm 12.0.2, JavaScript ES modules, Express 5, MongoDB/Mongoose 9, Zod 4, bcrypt, jsonwebtoken, Pino, Helmet, CORS, cookie-parser and express-rate-limit.
 
-The frontend uses React 19, Vite 8, Tailwind CSS 4, React Router, TanStack Query, Axios, Sonner and Lucide. Existing future-feature dependencies are retained. Tests use Vitest, Supertest and mongodb-memory-server; the test server is pinned to MongoDB 7.0.14 for compatibility with this Windows environment.
+The frontend uses React 19, Vite 8, Tailwind CSS 4, React Router, TanStack Query, Axios, React Hook Form, Zod, Sonner and Lucide. Existing future-feature dependencies are retained. Tests use Vitest, Supertest and mongodb-memory-server; the test server is pinned to MongoDB 7.0.14 for compatibility with this Windows environment.
 
 Use MongoDB Community Server or Atlas for normal development. The test database is separate and temporary.
 
@@ -122,7 +123,7 @@ Key backend settings:
 
 Production requires HTTPS frontend origins and secure cookies; SameSite=None also requires HTTPS. Console reset-link output is rejected in production. Stripe and OpenRouter settings remain optional and inactive. Body size, database timeouts, general rate limiting and shutdown deadlines remain configurable in .env.example.
 
-Frontend configuration remains VITE_API_BASE_URL=http://localhost:5000/api/v1 and VITE_API_TIMEOUT_MS=10000. VITE_ variables are public; never place server secrets there.
+Frontend configuration defaults to VITE_API_BASE_URL=/api/v1 and VITE_API_TIMEOUT_MS=10000. Vite proxies /api to DEV_API_PROXY_TARGET=http://127.0.0.1:5000. Direct API configuration with VITE_API_BASE_URL=http://localhost:5000/api/v1 remains supported. VITE_ variables are public; never place server secrets there.
 
 ## MongoDB
 
@@ -180,7 +181,7 @@ Success responses use { success: true, message, data, meta? }; failures use { su
 
 Registration uses a unique normalized email index. Registration and login have no automatic retries or request-key persistence; explicit login retries create independent sessions. See DECISIONS.md for response-loss limitations.
 
-The next frontend integration must disable repeated form submissions while pending, keep access tokens in memory, refresh through HttpOnly cookies, use single-flight/cross-tab refresh coordination and avoid automatic registration/login/refresh retries. No frontend authentication forms or token persistence have been added.
+Frontend forms prevent duplicate submissions while pending and use React Hook Form/Zod validation. Access tokens remain in memory; restoration verifies /auth/me after cookie refresh. Refresh uses one shared promise per tab and Web Locks across supported tabs, with BroadcastChannel for account events. Registration/login/refresh are never blindly retried. See [frontend architecture and routes](docs/FRONTEND.md).
 
 ## Verify
 
@@ -190,6 +191,7 @@ npm.cmd run lint
 npm.cmd test
 cd ../frontend
 npm.cmd run lint
+npm.cmd test
 npm.cmd run build
 ```
 
@@ -201,6 +203,6 @@ Actual results and remaining checks are in docs/VERIFICATION.md. No deployment, 
 
 The immutable backend plan configuration remains the source of truth: FREE allows one website and a 1440-minute audit interval without AI; PRO allows ten websites and 60-minute intervals with AI; BUSINESS uses null for unlimited websites, 15-minute intervals, AI and high job priority. No prices or subscription state have been introduced.
 
-Outstanding capabilities include frontend account flows, Stripe billing, secure website management, crawling, reports, persistent scheduling, AI recommendations, dashboards, further security hardening and deployment/CI.
+Outstanding capabilities include Stripe billing, secure website management, crawling, reports, persistent scheduling, AI recommendations, business dashboard metrics, administrative user-management screens, production email delivery and deployment/CI.
 
 A sleeping or stopped backend cannot execute continuous background work. Persistent scheduling and recovery can resume missed work but cannot eliminate hosting downtime.

@@ -1,20 +1,45 @@
 import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router-dom'
+import AuthLayout from '../components/layout/AuthLayout.jsx'
 import AppLayout from '../components/layout/AppLayout.jsx'
-import LoadingSpinner from '../components/ui/LoadingSpinner.jsx'
+import LoadingScreen from '../components/common/LoadingScreen.jsx'
+import ProtectedRoute from './ProtectedRoute.jsx'
+import PublicOnlyRoute from './PublicOnlyRoute.jsx'
+import RootRoute from './RootRoute.jsx'
+import { ROUTES } from '../constants/routes.js'
 
-const HomePage = lazy(() => import('../pages/HomePage.jsx'))
+const LoginPage = lazy(() => import('../features/auth/pages/LoginPage.jsx'))
+const RegisterPage = lazy(() => import('../features/auth/pages/RegisterPage.jsx'))
+const ForgotPasswordPage = lazy(() => import('../features/auth/pages/ForgotPasswordPage.jsx'))
+const ResetPasswordPage = lazy(() => import('../features/auth/pages/ResetPasswordPage.jsx'))
+const DashboardPage = lazy(() => import('../features/dashboard/pages/DashboardPage.jsx'))
+const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage.jsx'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx'))
+const ForbiddenPage = lazy(() => import('../pages/ForbiddenPage.jsx'))
 
 export default function AppRoutes() {
-  return (
-    <Suspense fallback={<main id="main" className="flex min-h-svh items-center justify-center"><LoadingSpinner label="Loading page" /></main>}>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route index element={<HomePage />} />
-          <Route path="*" element={<NotFoundPage />} />
+  return <Suspense fallback={<LoadingScreen label="Loading page" />}>
+    <Routes>
+      <Route path={ROUTES.home} element={<RootRoute />} />
+      <Route element={<PublicOnlyRoute />}>
+        <Route element={<AuthLayout />}>
+          <Route path={ROUTES.login} element={<LoginPage />} />
+          <Route path={ROUTES.register} element={<RegisterPage />} />
         </Route>
-      </Routes>
-    </Suspense>
-  )
+      </Route>
+      <Route element={<AuthLayout />}>
+        <Route path={ROUTES.forgotPassword} element={<ForgotPasswordPage />} />
+        <Route path={ROUTES.resetPassword} element={<ResetPasswordPage />} />
+      </Route>
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AppLayout />}>
+          <Route path={ROUTES.dashboard} element={<DashboardPage />} />
+          <Route path={ROUTES.settings} element={<SettingsPage />} />
+        </Route>
+      </Route>
+      <Route path={ROUTES.forbidden} element={<ForbiddenPage />} />
+      <Route path={ROUTES.notFound} element={<NotFoundPage />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  </Suspense>
 }

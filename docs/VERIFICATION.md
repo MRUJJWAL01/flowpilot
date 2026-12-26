@@ -9,7 +9,9 @@ Date: 2026-12-26 (Asia/Calcutta).
 | Backend npm.cmd run lint | PASS, exit 0 |
 | Backend npm.cmd test | PASS: 158 tests, 0 failed, 0 skipped, 14 files |
 | Frontend npm.cmd run lint | PASS, exit 0 |
-| Frontend npm.cmd run build | PASS, exit 0; entry bundle 354.96 kB before gzip; no size warning |
+| Frontend npm.cmd test | PASS: 92 tests, 0 failed, 0 skipped, 7 files |
+| Frontend npm.cmd run build | PASS, exit 0; entry 363.35 kB / 115.26 kB gzip; no size warning |
+| Actual Chrome application checks | PASS: 67 checks, 0 failed; five viewport widths and two tabs |
 | OpenAPI YAML | Parsed successfully; 15 paths and 174 local references resolved |
 | Authentication models | Only User and RefreshSession |
 | Isolated database | Actual MongoDB 7.0.14 process; temporary named loopback test database |
@@ -48,17 +50,38 @@ The normal application database connector refuses NODE_ENV=test. Test helpers ow
 
 The package's default MongoDB binary failed on this Windows device. MongoDB 7.0.14 was downloaded and successfully used. A first run on another device may need network access for its binary. If the test server cannot start, integration cases are explicitly skipped; such a run must be reported as unverified rather than equivalent to the result above.
 
-## Frontend and previous browser checks
+## Frontend tests and actual browser verification
 
-The frontend remains the connectivity screen; authentication pages were outside this implementation's scope. Its existing mutation defaults have retry disabled. No account form, token storage or refresh coordinator is claimed as implemented.
+The frontend suite passed 92 tests across seven files:
 
-The earlier browser verification passed nine checks for real health connectivity, loading/error/retry states, mobile overflow, unknown-route navigation and absence of uncaught browser errors. Those browser checks were not repeated during authentication work because the frontend source was unchanged. Frontend lint/build were rerun successfully.
+- validation.test.jsx: backend-matching names/email/password/UTF-8 boundaries, confirmation rules, safe redirects and Unicode initials.
+- routing.test.jsx: protected/public-only/role/root behavior, initialization without content flashes and explicit connection recovery.
+- authSession.test.js: restoration, transient failures, one refresh promise, Web Lock acquisition/timeout/denial fallback, late refresh rejection, failed logout recovery, logout-all, cache clearing, cross-tab events and absence of credential persistence.
+- apiClient.test.js: bearer/CSRF handling, one eligible replay, concurrent and late expired responses, safe mutation opt-in, permanent failures, ordinary forbidden responses, request cancellation, restricted destinations and preserved field/rate-limit metadata.
+- authForms.test.jsx: actual login/register/recovery interactions, required and malformed input, semantic backend errors, pending submission guards, no automatic resends, payload allowlists, StrictMode recovery fragments and same-tab new recovery links.
+- settings.test.jsx: unchanged saves, server field errors, name-only updates, password rules, fresh sign-in, confirmation/cancellation, bidirectional dialog focus containment and keyboard menus.
+- restoration.test.jsx: one actual coordinator initialization across React StrictMode remounts and rerenders.
+
+These tests use controlled API mocks and do not claim to prove production deployment. Separate Chrome checks exercised the actual application:
+
+- A fresh headless Chrome profile used the actual server.js, Vite proxy and isolated temporary MongoDB 7.0.14.
+- Registration, dashboard rendering, profile update/header synchronization, reload restoration and invalid credentials passed.
+- Two tabs reloaded concurrently with one serialized refresh per tab and no overlapping refresh requests. Cross-tab profile changes, login and sign-out passed.
+- Actual forgot-password processing, a legitimate explicitly enabled development-console link, history scrubbing, missing-token reload recovery, password reset and password change passed.
+- Current logout, confirmed logout-all, protected-route restrictions, mobile navigation, native dialog cancellation/focus restoration and the explicit Tab loop passed.
+- Login, registration, dashboard, settings with long account values, forgot/reset, not-found and forbidden pages had no horizontal overflow at 320, 375, 768, 1024 and 1440 pixels.
+- Persistent local/session browser storage stayed empty in both tabs. No uncaught browser exceptions occurred; structured application output omitted passwords and recovery credentials.
+- Desktop and mobile screenshots were inspected for alignment, spacing, typography, wrapping and control sizing.
+
+Final Chrome result: **67 passed, 0 failed**, saved with screenshots at C:/Users/Dell/AppData/Local/Temp/flowpilot-frontend-qa-Ge14t4/result.json. Credentials are generated only for the disposable test database; the Chrome profile and owned processes are removed after verification. Any existing dev server is preserved.
+
+The browser pass used development serving. Production output builds successfully, but deployed HTTPS/reverse-proxy behavior is not claimed as verified. The earlier diagnostic-homepage browser checks are superseded by the authenticated application checks above.
 
 ## Environment and dependencies
 
 Node 24.18.0 and npm 12.0.2 were used. npm.cmd avoids the device's npm.ps1 execution-policy restriction without changing execution policy.
 
-The authentication work adds mongodb-memory-server as a backend development dependency. Existing runtime dependency versions and separate frontend/backend lockfiles are retained. bcrypt's existing native module was exercised successfully by actual password and CLI tests.
+The backend authentication work adds mongodb-memory-server as a development dependency. The frontend adds Vitest 5.1.2, React Testing Library 16.3.3, User Event 14.6.15, jest-dom 8.0.0 and jsdom 31.3.0 as development dependencies. Frontend dependency installation reported zero audit findings. Existing runtime dependency versions and separate frontend/backend lockfiles are retained. bcrypt's existing native module was exercised successfully by actual password and CLI tests.
 
 The pre-existing backend audit reported 11 findings (3 moderate, 8 high); the earlier production-only audit reported 9 (1 moderate, 8 high), associated with the Cheerio/parser tree. No forced dependency upgrades were applied. These are recorded findings, not a claim that a fresh vulnerability audit passed.
 
@@ -69,11 +92,12 @@ Ignore rules cover dependencies, environment secrets, dist, logs, coverage and t
 ## Remaining limitations
 
 - Production email delivery is unimplemented. The console transport does not deliver mail; reset-link printing requires explicit development opt-in and is rejected in production.
-- Frontend authentication forms and cross-tab single-flight refresh coordination remain unimplemented. They must prevent duplicate submissions while pending and avoid automatic registration/login/refresh retries.
+- Unsupported/denied Web Locks retain per-tab serialization only; simultaneous tabs may still encounter strict replay rejection. Lock acquisition is bounded by the configured API timeout. Without BroadcastChannel, immediate cross-tab notifications are unavailable.
+- Other browser engines and production browser-policy combinations have not been verified. Chrome and mocked fallback behavior are the tested paths.
 - Registration has unique-email protection rather than response replay. A lost registration response may require login; an explicit login retry may create another session. See DECISIONS.md.
 - Rate-limit stores are process-local. Multi-replica enforcement needs a shared strategy.
 - Actual HTTPS, browser cookie/CSRF behavior behind the deployment proxy, configured-host/Atlas operation and production infrastructure have not been verified.
 - Windows child-process termination does not prove graceful signal-driven request draining. Healthy Ctrl+C/SIGTERM shutdown still requires platform-specific verification.
 - Billing, crawling, scheduling and AI features remain outside scope.
 
-Manual API commands, environment requirements, model fields, all account endpoints and lifecycle details are in AUTHENTICATION.md and README.md. No deployment was performed.
+Manual API commands, environment requirements, model fields and account endpoints are in AUTHENTICATION.md and README.md. Frontend routes, architecture, coordination, validation, browser compatibility and repeatable checks are in FRONTEND.md. No deployment was performed.

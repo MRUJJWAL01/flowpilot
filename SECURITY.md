@@ -23,7 +23,7 @@ Refresh tokens are only sent through HttpOnly host-only cookies. Persistence con
 
 Every protected request checks current account status/authVersion and live session state, and loads roles from the database. Cookie refresh checks these independently. Regular users cannot access administrative endpoints or assign role/status/authVersion through request bodies.
 
-Registration and login endpoints are enabled. Registration duplicates are rejected by the normalized email unique index. Neither operation is automatically retried or uses a request ledger. A lost registration response may require login, and an explicit login retry creates another independent session. See DECISIONS.md for the retry limitations. Future frontend forms must disable repeated submission while pending.
+Registration and login endpoints are enabled. Registration duplicates are rejected by the normalized email unique index. Neither operation is automatically retried or uses a request ledger. A lost registration response may require login, and an explicit login retry creates another independent session. See DECISIONS.md for the retry limitations. Frontend forms prevent repeated submission while pending and preserve appropriate input after failures.
 
 ## Session rotation and revocation
 
@@ -77,4 +77,22 @@ AI must treat crawled content as untrusted, isolate instructions from website da
 
 Persistent jobs need leases, bounded work, priority, retries/backoff, recovery and idempotency. No jobs run; storage cannot make a sleeping/stopped backend execute work.
 
-Frontend authentication and business-domain ownership/subscription enforcement must accompany their eventual features rather than being represented as completed now.
+Business-domain ownership/subscription enforcement must accompany the eventual website and billing features. Those domains are not represented as implemented.
+
+## Browser authentication controls
+
+Access credentials exist only in module memory. They are never written to localStorage, sessionStorage, IndexedDB, URLs or persistent query caches, and are never broadcast. Refresh credentials remain in browser-managed HttpOnly cookies and are not read by JavaScript.
+
+Restoration shares one initialization job through StrictMode, refreshes under coordination and loads /auth/me before protected rendering. Network failures produce a recoverable ERROR state. A stable HTTP 401 ACCESS_TOKEN_EXPIRED may renew once; ordinary forbidden, invalid, revoked and disabled responses do not cause refresh loops. Mutation replay requires explicit opt-in and a confirmed pre-operation authentication rejection, never an ambiguous transport failure.
+
+Browser requests send the CSRF header automatically on mutations and let the browser provide Origin. Transport rejects absolute/protocol-relative request targets and unauthorized base-URL overrides before dispatch. Backend CORS/CSRF checks remain enabled. Safe redirect handling accepts only implemented internal destinations and rejects external, protocol-relative, malformed and unsafe paths.
+
+Web Locks serialize cookie operations across supported tabs. Lock acquisition has a bounded wait and a recoverable error; denial before acquisition uses the local queue without retrying work already started. BroadcastChannel messages contain only event type and an ephemeral sender ID. Login triggers independent verification, profile events trigger a new current-user request, and sign-out clears local state across connected tabs. Event handlers are removed on cleanup. Unsupported browser features retain the per-tab queue but cannot guarantee cross-tab coordination or immediate notifications.
+
+Sign-out advances a session generation immediately, clears memory/private query data and rejects late responses from the old session. Server revocation failures are shown explicitly with a retry action. The application does not claim an HttpOnly cookie was removed without a confirmed response; reloading after failed sign-out can restore a valid server cookie.
+
+Recovery fragments are captured in memory and removed from history. StrictMode and new links opened in the same tab are supported; a reload after removal requires a new/opened link. Password reset/change clears authentication and requires fresh login. Forms do not persist password values, omit confirmation from payloads, preserve failed input and prevent duplicate pending submissions.
+
+Frontend logs allow only event labels, status, code and request ID metadata. UI rendering uses React text escaping; no raw server HTML or decoded JWT authorization is used. Native dialogs include an explicit Tab focus loop, cancel behavior and focus restoration.
+
+Actual Chrome integration and responsive checks are recorded in docs/VERIFICATION.md. Other browser engines, unsupported-feature behavior in production, HTTPS/proxy hosting and third-party cookie policy still require environment-specific verification.
