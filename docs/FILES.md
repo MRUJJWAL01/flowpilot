@@ -100,3 +100,38 @@ Root README.md, DECISIONS.md, SECURITY.md, docs/AUTHENTICATION.md, docs/VERIFICA
 - backend/scripts/qa/billingChecks.js: focused actual-browser billing flow, selected with verifyFrontend.js --billing-only.
 - docs/BILLING.md and BILLING_SCHEMA_PLAN.md: setup/contracts and approved persistence fields.
 - Existing app/startup, navigation/routes/dashboard, environment examples, OpenAPI and product/security documents are updated for billing.
+
+## Audit feature files
+
+- backend/src/models/AuditRun.js: approved typed run/report persistence.
+- backend/src/constants/audit.js and config/auditIndexes.js: policy and additive indexes.
+- backend/src/services/audit/: HTML, SEO, accessibility, performance, scoring, reports, crawler, run lifecycle, ownership integration and report reads.
+- backend/src/controllers/audit.controller.js and routes/audit.routes.js: authenticated report reads and the queue-only manual trigger.
+- backend/scripts/runAudit.js: administrative queue/resume command using the existing website integration module.
+- frontend/src/features/audit/audit.api.js and components/AuditPanel.jsx: validated report reads, scores/metrics/issues/history UI.
+- backend/tests/audit.test.js, auditRun.test.js, auditHttp.test.js and fixtures/: focused engine/persistence/HTTP tests.
+- frontend/src/tests/audit.test.jsx: report rendering, severity filtering and missing/failed states.
+- docs/AUDITS.md and AUDIT_SCHEMA_PLAN.md: implementation, approved schema and missing integration boundaries.
+
+## Audit scheduling files
+
+- backend/src/services/audit/schedulePolicy.service.js, auditQueue.service.js: current-plan eligibility, durable receipts, due discovery and reconciliation.
+- backend/src/services/audit/auditWorker.service.js, scheduler.service.js, integration.service.js: bounded dispatch, recovery, UTC cron and existing-model integration.
+- backend/server.js and src/config/env.js: startup/shutdown and validated job settings.
+- frontend/src/features/audit/components/AuditRunControls.jsx: pending-safe manual requests and plan-based availability; AuditPanel adds active polling.
+- backend/tests/scheduling.test.js, schedulerLifecycle.test.js and helpers/auditWebsite.js: actual AuditRun MongoDB tests with an in-memory website adapter and isolated timer checks.
+- frontend/src/tests/scheduling.test.jsx: duplicate submission, retry-key and eligibility controls.
+- docs/SCHEDULING.md: HTTP contract, runtime, lifecycle prerequisites and hosting limits.
+
+## AI, dashboards and delivery
+
+- backend/src/models/auditAI.schema.js: approved typed AI subdocument; AuditRun defines queue/retry-key indexes.
+- backend/src/providers/ai/openrouter.provider.js and services/ai/: bounded provider calls, data minimization, grounded output, persistent claims/retries and entitlement checks.
+- backend/src/controllers/ai.controller.js and audit routes: protected suggestion reads and queue-only retry.
+- backend/src/services/dashboard/summary.service.js, dashboard controller/routes: owner/admin aggregates; administrative listing adds effective-plan filters and safe projections.
+- frontend/src/features/ai/, features/admin/, dashboard/dashboard.api.js: safe suggestion presentation, role-protected administration and real summaries.
+- frontend/src/features/audit/pages/AuditReportPage.jsx: protected report route; no replacement Website Details module.
+- backend/tests/ai*.test.js, dashboard.test.js, demoSeed.test.js and frontend/src/tests/ai.test.jsx, dashboardAdmin.test.jsx: focused provider, persistence, authorization, summary, seed and UI checks.
+- backend/scripts/seedDemo.js and scripts/qa/adminChecks.js: explicit dedicated-account seed and isolated real-browser administration verification.
+- .github/workflows/ci.yml, .node-version, frontend/vercel.json and render.yaml: local CI/deployment configuration; no remote deployment performed.
+- docs/AI.md, AI_SCHEMA_PLAN.md, DASHBOARD.md, DEPLOYMENT.md, DELIVERY.md and HANDOFF.md: contracts, approval, operations and remaining blockers.

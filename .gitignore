@@ -16,3 +16,6 @@ Thumbs.db
 *.swp
 *.swo
 .postman/
+
+# Private correspondence; never publish credentials or recipient drafts.
+/handoff/

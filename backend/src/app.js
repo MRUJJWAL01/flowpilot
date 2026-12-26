@@ -29,7 +29,7 @@ export function createApp() {
     },
     customLogLevel: (req, res, error) => error || res.statusCode >= 500 ? 'error' : 'info',
   }))
-  app.use(['/api/v1/auth', '/api/v1/users', '/api/v1/admin', '/api/v1/billing'], noStore)
+  app.use(['/api/v1/auth', '/api/v1/users', '/api/v1/admin', '/api/v1/billing', '/api/v1/websites', '/api/v1/dashboard'], noStore)
   app.use(helmet())
   app.use(cors({
     origin: (origin, callback) => {

@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: flowpilot-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/v1/ready
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_COOKIE_SAME_SITE
+        value: none
+      - key: BILLING_PROVIDER
+        value: mock
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      - key: JOB_MAX_ATTEMPTS
+        value: "3"
+      - key: JOB_RETRY_DELAY_MS
+        value: "30000"
+      - key: JOB_CONCURRENCY
+        value: "2"
+      - key: AI_PROVIDER
+        value: openrouter
+      - key: AI_MODEL
+        value: openrouter/free

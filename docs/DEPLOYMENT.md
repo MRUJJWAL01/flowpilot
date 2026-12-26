@@ -1,0 +1,41 @@
+# Deployment
+
+Prepared locally on 2026-12-27. No hosting resource was created and no deployment was performed. Complete the blocked website integration in DELIVERY.md before treating this as production ready.
+
+## Prerequisites
+
+Use Node.js 24 and independent frontend/backend installs. Billing transactions, durable audit queueing and final audit synchronization require a MongoDB replica set. MongoDB Atlas or a configured local replica set can provide it. The current application database was unreachable during verification.
+
+The backend requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of at least 32 bytes, MONGODB_URI and the actual HTTPS FRONTEND_URL. Keep secrets in hosting environment settings. backend/.env.example and frontend/.env.example document accepted variables; never upload local secrets.
+
+## Backend on Render
+
+1. Create a Web Service from the reviewed repository with backend as Root Directory, Node 24, installation npm ci --omit=dev, start npm start and health path /api/v1/ready. The root render.yaml encodes these settings and disables automatic deployment.
+2. Choose the Free compute plan explicitly. No paid service or purchase is required by this configuration.
+3. Supply MONGODB_URI and FRONTEND_URL; use generated distinct JWT secrets. Set AUTH_COOKIE_SECURE=true. For unrelated frontend/backend sites, AUTH_COOKIE_SAME_SITE=none is required by the current cookie design. Keep CORS_ORIGINS empty unless additional reviewed HTTPS frontend origins are needed.
+4. Retain BILLING_PROVIDER=mock. Prices are integer paisa. No real charge or external payment webhook is performed.
+5. Add AI_API_KEY privately for OpenRouter and AI_MODEL=openrouter/free. Keep AI_TIMEOUT_MS=60000 and AI_MAX_RETRIES=3 unless there is a reason to change them.
+6. Configure AUDIT_INTEGRATION_MODULE only after the actual Website model and SSRF-safe request adapter are supplied. Scheduler defaults: SCHEDULER_ENABLED=true, JOB_MAX_ATTEMPTS=3, JOB_RETRY_DELAY_MS=30000, JOB_CONCURRENCY=2.
+7. After an authorized manual deploy, check /api/v1/health and /api/v1/ready, then inspect sanitized startup logs. The readiness endpoint confirms database connectivity, not website integration, AI provider availability or continuous background execution.
+
+Render Free web services sleep after 15 minutes without inbound traffic. Scheduled audits and AI work stop while the process sleeps; queued MongoDB state survives and can resume after wake-up. Free background workers are not offered. No continuous 24/7 scheduling guarantee is made, and no keep-awake workaround is installed. Use a persistent process on an appropriate hosting plan or your own infrastructure when continuous scheduling becomes a business requirement.
+
+## Frontend on Vercel
+
+Import the repository with Root Directory frontend. Use Node 24, npm ci, npm run build and dist output. frontend/vercel.json supplies Vite settings and a SPA fallback for protected deep links.
+
+Set VITE_API_BASE_URL to the actual HTTPS backend URL followed by /api/v1. VITE_API_TIMEOUT_MS defaults to 10000. DEV_API_PROXY_TARGET is for local Vite development only. Backend credentials must never use VITE_ names.
+
+Unrelated vercel.app and onrender.com sites may encounter browser restrictions on third-party cookies even with Secure/SameSite=None. Prefer same-site custom domains when available. Alternatively, configure a reviewed same-origin API rewrite before the SPA fallback, with source /api/:path* and destination equal to the actual backend origin plus /api/:path*. Then use VITE_API_BASE_URL=/api/v1. No placeholder proxy target is installed.
+
+Verify registration, login, refresh, logout, protected deep-link reload, admin role guards and CSRF behavior in a real browser on the actual deployed origins. This has not been performed because no deployment is available. Do not weaken cookie, CORS or CSRF policy to hide configuration problems.
+
+## CI and demo accounts
+
+.github/workflows/ci.yml runs backend/frontend npm ci, lint and tests, then the frontend build. Backend tests create a disposable MongoDB replica set. CI fails if it cannot create that database; credentials or paid providers are not required. The workflow uses the current Node 24 action releases (checkout/setup-node v7 and cache v6). Remote GitHub Actions has not been run by this agent.
+
+For a private demonstration, configure DEMO_USER_NAME, DEMO_USER_EMAIL and DEMO_USER_PASSWORD, optionally the three DEMO_ADMIN_* counterparts, then run npm.cmd run demo:seed from backend. The script creates accounts only when absent and preserves existing passwords, roles and status. It does not create fake audit reports or paid subscriptions. Use the labelled mock billing UI to exercise plans. Share any credentials privately.
+
+The production email provider is still console-only and does not deliver reset emails. Configure a real delivery integration before enabling production password recovery; do not enable console reset links in production.
+
+Sources checked on 2026-12-27: [Render Free](https://render.com/docs/free), [Render Node versions](https://render.com/docs/node-version), [Render Blueprint fields](https://render.com/docs/blueprint-spec), [Vercel Vite/SPAs](https://vercel.com/docs/frameworks/frontend/vite), [checkout](https://github.com/actions/checkout), [setup-node](https://github.com/actions/setup-node), [cache](https://github.com/actions/cache).

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import { BrowserClient, waitUntil } from './qa/browserClient.js'
 import { verifyBilling } from './qa/billingChecks.js'
+import { verifyAdmin } from './qa/adminChecks.js'
 
 const logs = {
   info: (message, details = {}) => console.info(JSON.stringify({ message, ...details })),
@@ -119,7 +120,16 @@ try {
     const capture = await client.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
     await writeFile(join(artifacts, name + '.png'), Buffer.from(capture.data, 'base64'))
   }
-  if (process.argv.includes('--billing-only')) {
+  if (process.argv.includes('--admin-only')) {
+    await verifyAdmin({ page, origin, check, layouts, screenshot, createAdmin: async (email, password) => {
+      const child = start(process.execPath, ['scripts/createAdmin.js'], { cwd: join(root, 'backend'),
+        env: { ...childEnv, ADMIN_NAME: 'Verification Admin', ADMIN_EMAIL: email, ADMIN_PASSWORD: password } })
+      child.stdout.resume(); child.stderr.resume()
+      const [code] = await once(child, 'exit')
+      if (code !== 0) throw new Error('Isolated administrator initialization failed')
+    } })
+    check(browserErrors === 0, 'No uncaught browser exceptions during administration')
+  } else if (process.argv.includes('--billing-only')) {
     await verifyBilling({ page, origin, check, layouts, screenshot })
     check(browserErrors === 0, 'No uncaught browser exceptions during billing')
   } else {
@@ -141,7 +151,9 @@ try {
   await page.fill('#register-confirm', password)
   await page.click('button', 'Create account')
   await page.heading('Dashboard')
+  await page.click('button[aria-label="Account menu"]')
   check((await page.text()).includes(email), 'Registration opens the authenticated dashboard using the actual account')
+  await page.key('Escape', 27)
   await page.click('a', 'Settings')
   await page.heading('Settings')
   const updatedName = ('Browser Updated ' + 'Name '.repeat(18)).slice(0, 100).trim()
@@ -186,7 +198,9 @@ try {
   await page.heading('Settings')
   await page.fill('#profile-name', 'Cross Tab Verified')
   await page.click('button', 'Save changes')
+  await second.click('button[aria-label="Account menu"]')
   await waitUntil(async () => (await second.text()).includes('Cross Tab Verified'), 'cross-tab profile update')
+  await second.key('Escape', 27)
   check(true, 'Profile changes propagate to another authenticated tab without sharing credentials')
   await page.click('button[aria-label="Account menu"]')
   await page.click('[role="menuitem"]', 'Sign out')
@@ -280,6 +294,23 @@ try {
   logs.info('Frontend browser verification passed', { passed: checks.length, artifacts })
 } catch (error) {
   logs.error('Frontend browser verification failed', { check: error.message, artifacts })
+  const active = clients[0]
+  if (active) {
+    try {
+      const capture = await active.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
+      await writeFile(join(artifacts, 'failure.png'), Buffer.from(capture.data, 'base64'))
+      const controls = await active.evaluate(`(() => {
+        const button = document.querySelector('button[aria-label="Account menu"]')
+        const box = button?.getBoundingClientRect()
+        const target = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return { dialogs: document.querySelectorAll('dialog[open]').length,
+          expanded: button?.getAttribute('aria-expanded'), scrollY, active: document.activeElement?.tagName,
+          target: target?.tagName, targetLabel: target?.getAttribute('aria-label'),
+          targetClass: target?.getAttribute('class'), overflow: document.body.style.overflow }
+      })()`)
+      logs.info('Browser failure context', controls)
+    } catch { logs.error('Browser failure capture unavailable') }
+  }
   await writeFile(join(artifacts, 'result.json'), JSON.stringify({ failed: 1, passed: checks.length, checks, failure: error.message }, null, 2))
   process.exitCode = 1
 } finally {

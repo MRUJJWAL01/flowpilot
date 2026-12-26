@@ -1,6 +1,82 @@
 # FlowPilot verification
 
-Date: 2026-12-26 (Asia/Calcutta).
+## Current verification: 2026-12-27
+
+| Check | Actual result |
+| --- | --- |
+| Backend npm.cmd test | PASS: 234 tests, 24 files, zero failures/skips; disposable MongoDB 7.0.14 replica set |
+| Frontend npm.cmd test | PASS: 109 tests, 12 files, zero failures/skips |
+| Backend/frontend npm.cmd run lint | PASS, exit 0 |
+| Frontend npm.cmd run build | PASS, exit 0; entry 338.01 kB / 105.97 kB gzip |
+| Admin Chrome flow | PASS: 19 checks, actual local backend, isolated accounts/database; disable, blocked login, re-enable and fresh login |
+| Billing Chrome flow | PASS: 18 checks, actual local backend/database; mock checkout, plan changes, cancellation and dashboard synchronization |
+| Responsive browser checks | No horizontal overflow on checked pages at 320, 375, 768, 1024 and 1440 pixels |
+| OpenAPI | PASS: 28 paths, 312 resolved local references; admin plan/count response fields included |
+| CI/hosting configuration | YAML/JSON parse passed; package/lockfile root dependencies and Node engines match |
+| Demo seed | PASS in the backend suite: actual CLI rerun preserves existing password/role/status |
+| Targeted secret review | 270 code/config/document files scanned; three deliberate sanitization/URI-validation test fixtures reviewed; no active credential identified by the scan |
+| Environment ignore checks | backend/.env, frontend/.env and private handoff draft are ignored; actual environment files are not tracked |
+| Git diff --check | PASS; existing user edits/deletion preserved |
+| Configured application MongoDB | Unreachable during the configuration probe; isolated test database passed independently |
+| AI configuration | Key present but unverified; free model configured; no genuine provider request performed |
+| Real website/audit/AI flow | BLOCKED: existing Website model, safe request adapter and Website Details/lifecycle implementation have not been supplied |
+| Actual deployment/remote CI | NOT RUN; no verified live URLs or remote CI run |
+| Git actions | No staging, commit, push, visibility change or history rewrite |
+
+Backend tests cover owner-scoped dashboard aggregation, current plan filters, administrator guards and status revocation, AI ownership/entitlements, atomic claims, retry receipts/backoff/exhaustion, provider response validation and queue priority. AI transport tests use a local HTTP server and controlled provider responses; audit tests use local fixtures and an in-memory website adapter. These are not genuine public-site or OpenRouter inference results. The AI candidate regression verifies disabled owners are excluded and Business jobs are selected before the bounded queue limit.
+
+Two failures were corrected before the final passing runs: the production error test inherited development cookie/reset settings, and a success toast covered the account-menu button. The test now supplies explicit production settings; notifications appear at the lower corner. An intermediate concurrent verification run also exceeded the child-process startup timeout under load; the final full backend suite passed alone without extending that timeout.
+
+Browser artifacts and result.json:
+
+- Admin: C:/Users/Dell/AppData/Local/Temp/flowpilot-frontend-qa-t7NxPX.
+- Billing: C:/Users/Dell/AppData/Local/Temp/flowpilot-frontend-qa-trPSvh.
+
+Rerun automated checks with npm.cmd test and npm.cmd run lint in each application, then npm.cmd run build in frontend. From backend, node scripts/verifyFrontend.js --admin-only and node scripts/verifyFrontend.js --billing-only create disposable test databases/accounts and require Chrome (or CHROME_PATH). They do not touch personal accounts or use paid provider calls.
+
+See [DELIVERY.md](DELIVERY.md) for requirement-by-requirement status and [DEPLOYMENT.md](DEPLOYMENT.md) for manual configuration. Continuous jobs need a persistent process; the prepared free hosting configuration cannot establish continuous scheduling. No deployment smoke test, two-real-site result or genuine saved AI result is claimed.
+
+## Historical verification records
+
+
+Historical records below were retained from 2026-12-26 (Asia/Calcutta). They describe the state at the time of each run; the current results take precedence.
+
+## Background audit verification
+
+| Check | Actual result |
+| --- | --- |
+| Backend focused run | PASS: 41 tests across scheduling, scheduler lifecycle, engine, persistence, HTTP and real server entrypoints; final scheduling-only rerun: 13 passed |
+| Frontend focused run | PASS: 5 tests across report display, pending/eligibility states and retry keys; final rerun passed |
+| Backend/frontend lint | PASS; final focused reruns passed |
+| Frontend production build | PASS; audit components remain independently tested and unmounted |
+| OpenAPI | Parsed: 24 paths; 269 local references resolved |
+| Real website registration to dashboard | NOT RUN: Website model, safe transport and Details page are absent |
+| Actual Website transaction and due index | NOT VERIFIED against the missing model; tests use an in-memory website adapter |
+| Git/deployment | Local edits only; no staging, commit, push, deployment or upload |
+
+The focused backend run uses actual isolated MongoDB AuditRun and Subscription persistence. Tests cover due discovery, immediate first runs, plan intervals, disabled/paused accounts, duplicate queue requests, overlapping jobs, claim races, lease recovery, exponential backoff, attempt exhaustion, current Business priority, downgrade rejection, HTTP authorization, successful report persistence and completion callback isolation. Timer tests use mocked cron and workers. Website persistence is represented only by an in-memory adapter; its rollback and lifecycle behavior require the supplied implementation.
+
+Runtime requirements and remaining integration work: [SCHEDULING.md](SCHEDULING.md). Suggested commit message: feat: add persistent audit scheduling and worker execution. No commit was created.
+
+## Audit feature verification
+
+| Check | Actual result |
+| --- | --- |
+| Focused backend tests | PASS: 43 tests, 0 failed/skipped; audit analysis, run persistence, read HTTP contract and configuration/security foundation |
+| Earlier startup regression | PASS: entrypoint tests included in the earlier 24-test audit/startup run |
+| Frontend audit report tests | PASS: 3 tests, 0 failed/skipped |
+| Backend and frontend lint | PASS, exit 0 |
+| Frontend production build | PASS, exit 0; report component is tested independently and is not yet mounted into Website Details |
+| OpenAPI | Parsed; 23 paths, 260 local references resolved |
+| Audit command configuration guard | PASS: missing integration returns expected exit 1 before database access |
+| Actual public-site audits | NOT RUN: existing Website model and SSRF-safe HTTP implementation are still absent |
+| Website Details integration | PENDING: reusable AuditPanel is implemented; the existing page has not been supplied |
+| Actual Website.lastAuditAt transaction | NOT VERIFIED: requires the actual Website model |
+| Git/deployment | No agent commit, push, deployment or upload |
+
+The backend tests use local HTML/HTTP fixtures and actual isolated MongoDB AuditRun persistence. Read HTTP tests use actual authentication with a mocked website-ownership adapter; they do not establish the behavior of a missing Website model. Atomic claim races, expired/stale execution tokens, duplicate run keys, owner boundaries, report serialization, robots restrictions, redirect scope, crawl bounds, malformed markup and deterministic scoring are covered.
+
+No external network fallback or replacement Website model was introduced. CLI execution requires the existing integration module described in [AUDITS.md](AUDITS.md). Two-site real verification, SSRF transport checks, actual lastAuditAt synchronization and mounting the report panel remain pending the supplied website implementation. The original audit verification predates scheduling; current scheduling results are recorded above. AI generation was not included in that historical run; current AI verification is recorded above. Existing user documentation edits are preserved.
 
 ## Focused billing verification
 

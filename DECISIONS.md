@@ -84,7 +84,7 @@ General and endpoint/account-specific rate limits are process-local and configur
 
 Vitest/Supertest tests use actual disposable MongoDB for indexes, refresh/reset races, account status, admin behavior and entry points. Test URIs are restricted to named loopback test databases; production URIs are never used. MongoDB 7.0.14 is pinned for compatibility with this Windows environment after the package's default binary failed to start.
 
-Agenda/MongoDB persistence remains planned, reusing the existing datastore without adding Redis solely for background work. No recurring-payment jobs, real charges, crawler or AI calls run. Plan constants remain immutable backend policy; mock pricing is configured separately in integer paisa.
+Agenda/MongoDB persistence remains planned, reusing the existing datastore without adding Redis solely for background work. No recurring-payment jobs, real charges, external website audits or AI calls run. Plan constants remain immutable backend policy; mock pricing is configured separately in integer paisa.
 
 Real email delivery, business modules, deployment/CI and broader production infrastructure verification remain outstanding. A stopped/sleeping backend cannot perform continuous scheduled work.
 
@@ -125,3 +125,37 @@ Matching command retries replay the original response, including after later pla
 Successful mock checkout starts one calendar month of access, without automatic renewal, proration or a real charge. Upgrade/downgrade and cancellation take effect immediately; failed/cancelled checkout preserves prior access. Missing, expired, pending or past-due paid state resolves to Free. No browser redirect can activate a plan. External mock events are rejected, and no public webhook receiver is mounted.
 
 Entitlement helpers reuse PLANS for website capacity, audit intervals, AI and priority. Future website creation must combine capacity enforcement and insertion atomically. Downgrades must preserve records/history, retain the oldest allowed active websites, pause excess records with SUBSCRIPTION_LIMIT, raise incompatible intervals and apply updated AI/queue policy to future jobs. These domain modules are absent, so reconciliation remains an integration contract rather than a running worker.
+
+## Website audit engine
+
+Cheerio reuses the existing HTML parser dependency without a browser engine, script execution or asset loading. Separate modules own extraction, SEO, accessibility, HTTP/HTML performance checks, scoring, crawling, report assembly and persistence. The crawler uses only an injected SSRF-safe single-hop transport; there is no unrestricted network fallback.
+
+At most six HTML page attempts are made, with at most two concurrent page requests, five redirects per resource, bounded body sizes and a 120-second run budget. Crawl links stay within the resolved homepage origin. robots.txt is checked before fetching page/redirect targets; restricted or unreadable policies fail conservatively. Crawl-delay is observed, obvious action/session links and nofollow links are excluded, and individual internal-page failures remain visible without discarding a successful homepage audit.
+
+Scoring version html-v1 uses equal-weight measured checks within each category, then SEO 35%, performance 30%, accessibility 20% and best practices 15%. Unmeasured checks are excluded from the category denominator and reported separately; a category with none scores zero. Overall scores are rounded and clamped. Title/description lengths, HTML size, response time, redirect chains and heading recommendations are documented heuristics. Metrics do not establish search rankings, Core Web Vitals or WCAG compliance. PageSpeed is not integrated and requires no key.
+
+AuditRun uses approved typed fields/subdocuments and stores no raw HTML or JSON/Mixed blob. User-scoped unique run keys make retries durable. Atomic claims use private execution tokens and expiring leases, with bounded retry counts. Stale executors cannot overwrite a newer claim. Final report and Website.lastAuditAt persistence use one short transaction outside crawling.
+
+The provided website integration remains a prerequisite. The actual Website model and safe transport are absent; no replacement is introduced. Report reads fail explicitly with 503 until the existing model is loaded. The frontend report panel is implemented but is not mounted into a nonexistent Website Details page. Two-site external verification, actual transport SSRF validation and Website.lastAuditAt transaction integration remain unverified. Background scheduling and manual queueing are implemented behind the same missing integration boundary; see the scheduling decision below.
+
+## Persistent audit scheduling
+
+One UTC node-cron task discovers due websites every minute. AuditRun stores the durable queue; no Redis, new entity or field is needed. A unique partial websiteId index prevents simultaneous QUEUED/RUNNING rows. Scheduled keys identify the website and logical due timestamp. Manual requests use an owner-scoped client key and replay the original 202 receipt; conflicting reuse returns 409. Queue insertion and conditional schedule advancement share a short MongoDB transaction.
+
+Workers claim with an atomic token/lease update and finalize only while the token and lease remain valid. Expired executions can be reclaimed, and exhausted executions become terminal. Classified transient failures return to QUEUED with exponential backoff, derived from completedAt and attemptCount. Permanent and unexpected failures do not automatically retry. JOB_MAX_ATTEMPTS counts total attempts, including crash recovery.
+
+Current account, ownership, website status, subscription capacity and audit interval are checked before dispatch and again before saving a report. Business jobs receive priority from current subscription records. Retry checks exclude the same run; new manual runs cannot bypass plan frequency. Oldest active websites retain capacity after a downgrade. Lifecycle reconciliation is provided as a helper; the missing website module must call it on creation/resume/schedule changes.
+
+The process must stay alive. Concurrency is per process; multiple instances share MongoDB claims but increase total execution concurrency. Candidate discovery is bounded to 100 per pass; larger installations need cursor-based fair discovery and a dedicated worker deployment. The actual Website schema, its due index, safe HTTP transport and Details page are still absent and are not recreated. No live audit or dashboard end-to-end result is claimed.
+
+## AI analysis and account dashboards
+
+OpenRouter uses a configurable free model and the existing Axios client. Only sanitized structured findings, measured numeric metrics and scores are sent. Strict JSON output and local Zod validation bind every recommendation to a saved finding/page; source evidence, problem and priority override generated equivalents. This limits unsupported claims but cannot prove every generated suggestion correct. No model tools or website modifications are enabled.
+
+The approved typed AuditRun.ai subdocument separates AI state from the completed audit. Atomic token/lease claims, bounded retries and durable owner-scoped retry keys prevent duplicate saved results. Provider timeouts may still represent accepted upstream inference, so exactly-once external requests are not claimed. Free downgrades preserve historical results while backend reads/generation enforce the current entitlement.
+
+The shared worker bounds combined audit/AI concurrency and retains current Business priority. Completed paid reports missing AI state can be recovered in bounded polling. Missing credentials produce a configuration error without preventing application startup.
+
+Dashboards aggregate real owner-scoped audits, latest completed website scores and current plan limits. Missing website counts/schedules are null rather than fabricated zero values. Admin plan filtering uses effective subscription state and explicitly projected public account fields. Existing policy disallows changing administrative accounts, protecting self-access and the last administrator. No unrestricted role editor is introduced.
+
+At 10,000 users, bounded single-process crawl concurrency and repeated due/AI discovery are likely bottlenecks before any scaling guarantee can be made. Large report aggregations and global subscription-priority scans also need measurement, indexed cursors and fair queue selection. A dedicated worker deployment, bounded report retention and shared request quotas would require load evidence and business decisions. Render Free sleep prevents continuous execution; the prepared configuration is for demonstrations, not a 24/7 production guarantee.

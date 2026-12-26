@@ -148,3 +148,12 @@ features/billing owns validated API responses, subscription/plan queries, price 
 Billing mutations use client-generated command keys, immediate pending guards and disabled controls. Ambiguous failures can be explicitly retried with the same in-memory key. Confirmation retries keep their selected outcome; no query-client mutation retry runs. A confirmed pre-business ACCESS_TOKEN_EXPIRED rejection may use the existing one-time session-renewal replay with the same command key. Successful operations invalidate the user-scoped subscription query. Account switching/sign-out still clears private query state.
 
 The dashboard reads current subscription entitlements rather than inventing counts. Mock mode is labelled and requests no card fields or external credentials. See BILLING.md for backend contracts and lifecycle limits.
+
+## Audit report panel
+
+features/audit contains validated read requests and a reusable AuditPanel for the existing Website Details page. It presents actual scores, HTTP/HTML metrics, issue severity filters, history pagination and individual reports. Missing/failed runs do not display invented scores. The panel is mounted in the protected Audit Report route. Website Details and website navigation remain unavailable until their existing implementation is supplied. See AUDITS.md for the pending integration boundary.
+AuditPanel now polls active reports every three seconds and stops at a terminal state or polling error. Pass the server-owned website object and current minAuditIntervalMinutes entitlement to enable manual controls. These enforce pending/paused/active/frequency states, preserve the request key on failure and show actual schedule/attempt data. Completion invalidates audit and website queries. The Website Details page remains absent; the separate Audit Report route reuses these components and returns the ownership integration error until the existing model is available.
+
+## Dashboards and administration
+
+/dashboard reads owner-scoped real statistics, latest scores, current plan limits and entitled AI counts. Unknown website statistics stay unavailable. /admin and /admin/users require the existing ADMIN RoleRoute and server authorization. User management supports validated search/filter controls, details, pagination and confirmed pending-safe account status changes. Navigation is role-filtered and uses exact matching for the admin overview. /websites/:websiteId/audits/:auditId opens saved audit history and safely rendered AI suggestions; missing website ownership integration remains an explicit blocker.

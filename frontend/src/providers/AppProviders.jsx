@@ -6,6 +6,6 @@ import AuthProvider from '../context/AuthContext.jsx'
 export default function AppProviders({ children }) {
   return <QueryClientProvider client={queryClient}>
     <AuthProvider>{children}</AuthProvider>
-    <Toaster position="top-right" richColors closeButton />
+    <Toaster position="bottom-right" richColors closeButton />
   </QueryClientProvider>
 }

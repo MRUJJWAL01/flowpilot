@@ -6,6 +6,7 @@ import LoadingScreen from '../components/common/LoadingScreen.jsx'
 import ProtectedRoute from './ProtectedRoute.jsx'
 import PublicOnlyRoute from './PublicOnlyRoute.jsx'
 import RootRoute from './RootRoute.jsx'
+import RoleRoute from './RoleRoute.jsx'
 import { ROUTES } from '../constants/routes.js'
 
 const LoginPage = lazy(() => import('../features/auth/pages/LoginPage.jsx'))
@@ -15,6 +16,9 @@ const ResetPasswordPage = lazy(() => import('../features/auth/pages/ResetPasswor
 const DashboardPage = lazy(() => import('../features/dashboard/pages/DashboardPage.jsx'))
 const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage.jsx'))
 const BillingPage = lazy(() => import('../features/billing/pages/BillingPage.jsx'))
+const AdminDashboardPage = lazy(() => import('../features/admin/pages/AdminDashboardPage.jsx'))
+const AdminUsersPage = lazy(() => import('../features/admin/pages/AdminUsersPage.jsx'))
+const AuditReportPage = lazy(() => import('../features/audit/pages/AuditReportPage.jsx'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx'))
 const ForbiddenPage = lazy(() => import('../pages/ForbiddenPage.jsx'))
 
@@ -37,6 +41,11 @@ export default function AppRoutes() {
           <Route path={ROUTES.dashboard} element={<DashboardPage />} />
           <Route path={ROUTES.settings} element={<SettingsPage />} />
           <Route path={ROUTES.billing} element={<BillingPage />} />
+          <Route path={ROUTES.auditReport} element={<AuditReportPage />} />
+          <Route element={<RoleRoute allowedRoles={['ADMIN']} />}>
+            <Route path={ROUTES.admin} element={<AdminDashboardPage />} />
+            <Route path={ROUTES.adminUsers} element={<AdminUsersPage />} />
+          </Route>
         </Route>
       </Route>
       <Route path={ROUTES.forbidden} element={<ForbiddenPage />} />

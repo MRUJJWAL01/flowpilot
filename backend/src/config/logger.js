@@ -5,7 +5,7 @@ export const loggerOptions = {
   name: 'flowpilot-api',
   level: env.nodeEnv === 'test' ? 'silent' : env.logLevel,
   redact: {
-    paths: ['passwordHash', 'passwordReset', 'currentTokenHash', 'token', 'tokenHash', 'currentPassword', 'newPassword', 'accessSecret', 'refreshSecret', 'admin',
+    paths: ['executionToken', '*.executionToken', 'passwordHash', 'passwordReset', 'currentTokenHash', 'token', 'tokenHash', 'currentPassword', 'newPassword', 'accessSecret', 'refreshSecret', 'admin',
       '*.passwordHash', '*.passwordReset', '*.currentTokenHash', '*.token', '*.tokenHash', '*.currentPassword', '*.newPassword', '*.accessSecret', '*.refreshSecret',
       'password', 'authorization', 'accessToken', 'refreshToken', 'cookie', 'cookies',
       'apiKey', 'secret', 'secretKey', 'webhookSecret', 'mongoUri', 'jwt', 'payment', 'ai',

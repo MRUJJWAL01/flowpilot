@@ -1,3 +1,6 @@
+import mongoose from 'mongoose'
+import { getUserEntitlements } from '../billing/entitlement.service.js'
+import { effectivePlanStages } from '../dashboard/summary.service.js'
 import { User } from '../../models/User.js'
 import { ROLES } from '../../constants/roles.js'
 import { ACCOUNT_STATUS } from '../../constants/accountStatus.js'
@@ -17,17 +20,31 @@ export async function listUsers(query) {
     const escaped = query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     filter.$or = [{ name: { $regex: escaped, $options: 'i' } }, { email: { $regex: escaped, $options: 'i' } }]
   }
-  const [users, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1, _id: -1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
-    User.countDocuments(filter),
-  ])
-  return { users: users.map(serializeUser), meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } }
+  const [result] = await User.aggregate([{ $match: filter }, ...effectivePlanStages(),
+    ...(query.plan ? [{ $match: { plan: query.plan } }] : []),
+    { $facet: { users: [{ $sort: { createdAt: -1, _id: -1 } }, { $skip: (query.page - 1) * query.limit },
+      { $limit: query.limit }, { $project: { name: 1, email: 1, role: 1, status: 1, createdAt: 1, updatedAt: 1,
+        lastLoginAt: 1, passwordChangedAt: 1, plan: 1 } }], total: [{ $count: 'count' }] } }])
+  const Website = mongoose.models.Website
+  const ids = result.users.map((user) => user._id)
+  const counts = Website ? await Website.aggregate([{ $match: { userId: { $in: ids }, status: { $ne: 'DELETED' } } },
+    { $group: { _id: '$userId', count: { $sum: 1 } } }]) : null
+  const users = result.users.map((user) => ({ ...serializeUser(user), plan: user.plan,
+    websiteCount: counts ? counts.find((value) => String(value._id) === String(user._id))?.count || 0 : null }))
+  const total = result.total[0]?.count || 0
+  logs.info({ count: users.length }, 'Administrative users listed')
+  return { users, meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) } }
 }
 export async function getUser(userId) {
   const user = await User.findById(userId).lean()
   if (!user) throw new ApiError(404, 'User not found', AUTH_ERRORS.USER_NOT_FOUND)
-  return serializeUser(user)
+  const Website = mongoose.models.Website
+  const [entitlements, websiteCount] = await Promise.all([getUserEntitlements(userId),
+    Website ? Website.countDocuments({ userId, status: { $ne: 'DELETED' } }) : null])
+  logs.info('Administrative account details retrieved')
+  return { ...serializeUser(user), plan: entitlements.plan, websiteCount }
 }
+
 export async function changeAccountStatus(actor, userId, status) {
   const current = await User.findById(userId).lean()
   if (!current) throw new ApiError(404, 'User not found', AUTH_ERRORS.USER_NOT_FOUND)

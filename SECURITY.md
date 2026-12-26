@@ -69,7 +69,7 @@ The pre-existing backend dependency audit reported 11 findings (3 moderate, 8 hi
 
 ## Required for future features
 
-Website crawling must block private/reserved/metadata IPv4/IPv6 targets, validate DNS and every redirect, prevent rebinding, enforce response/decompression/time/page/concurrency limits, respect robots.txt and avoid forwarding credentials across origins. No crawler exists.
+Website crawling must block private/reserved/metadata IPv4/IPv6 targets, validate DNS and every redirect, prevent rebinding, enforce response/decompression/time/page/concurrency limits, respect robots.txt and avoid forwarding credentials across origins. The audit crawler now enforces document scope, robots policy and request budgets through an injected safe HTTP adapter. The existing SSRF-safe transport has not yet been supplied or verified; external execution remains pending that integration.
 
 Real payment integration still requires provider-authenticated raw-body webhooks, provider reconciliation and appropriate operational controls. Core billing uses authenticated local mock completion; no public webhook receiver or real payment processing is enabled.
 
@@ -106,3 +106,31 @@ Plans, prices, outcomes and entitlements are resolved by trusted server code. Th
 A unique subscription userId index prevents conflicting records. A unique provider/providerEventId index binds request keys to user/command and typed payload hashes. State changes, checkout outcome consumption and durable response receipts share a transaction; subscription revisions reject stale successful completions. Receipts store no arbitrary event JSON, card numbers, CVV or credentials. Sensitive responses disable caching, and logs omit bodies, headers and signing/payment secrets.
 
 Billing writes fail safely with 503 on standalone MongoDB. Query-client mutation retries are disabled; an explicit retry uses the existing in-memory command key. Successful receipt replay does not reapply a later-superseded subscription change. Paid mock access expires without renewal; expired/non-active paid state receives Free entitlements. Real gateway verification, recurring billing, receipt retention/archival and future website/scheduler reconciliation remain outside the core implementation.
+
+## Audit controls and pending integration
+
+Audit read routes require live authentication and server-loaded website ownership, validate IDs/pagination and suppress caching. Reports are additionally filtered by userId, websiteId and auditId. Missing website integration fails with an explicit 503 rather than accepting client ownership claims. Execution checks active users and websites, uses atomic claims and fences finalization with a private token; that token is redacted and excluded from public serialization.
+
+Crawled HTML is untrusted. Parsing never executes scripts or fetches assets, report text is bounded, and frontend output uses React text escaping. Raw HTML and JSON-LD payloads are not persisted. Requests must use the supplied SSRF-safe HTTP utility with public-address validation, DNS pinning, redirect revalidation, TLS checks and encoded/decoded size caps. No direct fetch or alternative HTTP client is used as a fallback.
+
+The actual network utility is not present, so transport SSRF safety and live external audits have not been established. Fixture transport tests validate crawler decisions without making external requests. The report UI component is tested independently; Website Details integration and actual website ownership storage are pending the supplied implementation. No background scheduler, PageSpeed call, JavaScript rendering or accessibility certification is claimed.
+
+## Background audit execution
+
+The manual audit endpoint requires live authentication, owner validation, CSRF verification, strict empty-body validation and a bounded Idempotency-Key. The server enforces subscription frequency and capacity independently of frontend controls. A database unique partial index prevents overlapping queued/running jobs per website. Replica-set transactions persist a queue record before advancing its schedule.
+
+Worker concurrency, total attempts, exponential retry delay and a 150-second execution lease are bounded. Only the active execution token can finalize a report; tokens are never returned to browsers. Disabled accounts and paused/deleted websites are rejected at dispatch and final persistence. No network crawl occurs in HTTP handlers or database transactions. Completion integrations cannot invalidate a saved report.
+
+The existing safe HTTP implementation remains mandatory and has not been supplied or verified. No unrestricted network fallback is provided. A credential-like value was removed from .env.example; rotate it with its provider if it was valid. Local .env files were not read or modified.
+
+## AI data and administrative controls
+
+AI credentials remain backend-only and are never part of report data or frontend VITE_ variables. Sanitized score/finding inputs exclude raw HTML, account fields and query credentials. Obvious email/token patterns and sensitive path segments are redacted; this is data minimization, not a guarantee that all personal information can be identified. Provider routing denies data collection and caps model token prices at zero; account/provider privacy eligibility can still prevent inference.
+
+Website-derived strings are untrusted. System instructions separate data from instructions, output is validated against saved findings, model tool calls are rejected and React renders text without injected HTML. Prompt injection cannot be eliminated by wording alone; no tools, command execution or website mutation are granted.
+
+AI endpoints require live user/session state, website/audit ownership, a completed audit and current paid entitlement. Atomic leases, bounded attempts, retry backoff and private idempotency keys protect writes. Saved AI data remains inaccessible to Free users through both AI endpoints and dashboard counts. An AI failure never changes a completed audit.
+
+Admin endpoints enforce the ADMIN role on the server. Account data uses explicit projections; hashes, reset state, refresh credentials and provider secrets are excluded. Disabling a regular account increments authVersion and revokes sessions. Re-enabling requires a new login. Administrative accounts cannot be modified through the status endpoint.
+
+Production blockers remain: the supplied SSRF-safe website transport and lifecycle are absent, console email cannot deliver recovery links, deployed-origin cookie behavior is unverified and no deployment has been performed. See DELIVERY.md and DEPLOYMENT.md.

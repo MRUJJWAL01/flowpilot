@@ -116,7 +116,8 @@ describe('centralized error responses', () => {
     ].join('\n')
     const child = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
       cwd: new URL('../', import.meta.url),
-      env: { ...process.env, NODE_ENV: 'production', LOG_LEVEL: 'silent', BCRYPT_ROUNDS: '12', FRONTEND_URL: 'https://flowpilot.example', JWT_ACCESS_SECRET: randomBytes(32).toString('hex'), JWT_REFRESH_SECRET: randomBytes(32).toString('hex') },
+      env: { ...process.env, NODE_ENV: 'production', LOG_LEVEL: 'silent', BCRYPT_ROUNDS: '12',
+        AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAME_SITE: 'lax', ALLOW_CONSOLE_RESET_LINKS: 'false', CORS_ORIGINS: '', FRONTEND_URL: 'https://flowpilot.example', JWT_ACCESS_SECRET: randomBytes(32).toString('hex'), JWT_REFRESH_SECRET: randomBytes(32).toString('hex') },
       encoding: 'utf8', timeout: 8000,
     })
     expect(child.status).toBe(0)

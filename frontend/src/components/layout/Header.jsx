@@ -9,7 +9,7 @@ import UserMenu from './UserMenu.jsx'
 export default function Header() {
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const title = navigation.find((item) => location.pathname === item.path || location.pathname.startsWith(item.path + '/'))?.label || 'FlowPilot'
+  const title = [...navigation].sort((a, b) => b.path.length - a.path.length).find((item) => location.pathname === item.path || location.pathname.startsWith(item.path + '/'))?.label || 'FlowPilot'
   return <>
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
