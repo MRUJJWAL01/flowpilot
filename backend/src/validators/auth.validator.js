@@ -1,0 +1,16 @@
+import { z } from 'zod'
+
+export const nameSchema = z.string().trim().min(2, 'Name must contain at least 2 characters')
+  .max(100, 'Name must contain at most 100 characters')
+export const emailSchema = z.string().trim().toLowerCase().max(254, 'Email must contain at most 254 characters')
+  .pipe(z.email('Enter a valid email address'))
+export const passwordSchema = z.string().min(10, 'Password must contain at least 10 characters')
+  .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password must contain at most 72 UTF-8 bytes')
+const currentPassword = z.string().min(1, 'Enter your current password')
+  .refine((value) => Buffer.byteLength(value, 'utf8') <= 72, 'Password must contain at most 72 UTF-8 bytes')
+export const registerSchema = z.object({ name: nameSchema, email: emailSchema, password: passwordSchema }).strict()
+export const loginSchema = z.object({ email: emailSchema, password: currentPassword }).strict()
+export const forgotPasswordSchema = z.object({ email: emailSchema }).strict()
+export const resetPasswordSchema = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/, 'Invalid reset token'), password: passwordSchema }).strict()
+export const changePasswordSchema = z.object({ currentPassword, newPassword: passwordSchema }).strict()
+export const emptyBodySchema = z.object({}).strict().default({})

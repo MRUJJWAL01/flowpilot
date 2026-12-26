@@ -1,0 +1,1272 @@
+openapi: "3.1.0"
+info:
+  title: "FlowPilot API"
+  version: "1.0.0"
+  description: "Health, authentication, profiles and administrative user management. See AUTHENTICATION.md for setup and retry limitations. All account responses disable caching. State-changing account requests require the CSRF header and a configured browser Origin; non-browser requests may omit Origin. Passwords and refresh credentials never appear in public user objects."
+servers:
+  -
+    url: "http://localhost:5000/api/v1"
+paths:
+  "/health":
+    get:
+      operationId: "getHealth"
+      summary: "Check API process liveness"
+      description: "Available independently of MongoDB and exempt from the general API quota."
+      security: []
+      responses:
+        "200":
+          description: "Check API process liveness"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/ready":
+    get:
+      operationId: "getReadiness"
+      summary: "Check database readiness"
+      description: "Returns 200 when MongoDB is connected and 503 DATABASE_UNAVAILABLE otherwise. Exempt from the general API quota."
+      security: []
+      responses:
+        "200":
+          description: "Check database readiness"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ReadyResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  "/auth/register":
+    post:
+      operationId: "register"
+      summary: "Create an account"
+      description: "Creates an ACTIVE USER. Unique normalized email prevents duplicate accounts; repeats return 409 rather than replaying a response. No automatic retry or idempotency key. A 503 REGISTRATION_SESSION_FAILED means the account exists and login is the recovery path."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+            example:
+              name: "Example User"
+              email: "user@example.test"
+              password: "example-password-123"
+      responses:
+        "201":
+          description: "Create an account"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+            Set-Cookie:
+              description: "HttpOnly host-only refresh cookie; Path=/api/v1/auth; SameSite=Lax by default; Secure in production. Clearing uses matching scope."
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  "/auth/login":
+    post:
+      operationId: "login"
+      summary: "Create a login session"
+      description: "Invalid email/password combinations use the same 401 response. Disabled accounts with a correct password receive 403. Every successful explicit request creates an independent session; do not retry automatically."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: "user@example.test"
+              password: "example-password-123"
+      responses:
+        "200":
+          description: "Create a login session"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+            Set-Cookie:
+              description: "HttpOnly host-only refresh cookie; Path=/api/v1/auth; SameSite=Lax by default; Secure in production. Clearing uses matching scope."
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/auth/refresh":
+    post:
+      operationId: "refresh"
+      summary: "Rotate the refresh token"
+      description: "Atomic current-hash/counter/version comparison; absolute expiry remains unchanged. Valid stale tokens revoke the family (TOKEN_REUSE_DETECTED). Concurrent refreshes may revoke even the winning session. Coordinate refresh across tabs and never retry blindly. Missing/invalid/revoked cookies return 401 and clear the cookie."
+      security:
+        -
+          RefreshCookie: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/EmptyRequest"
+            example: {}
+      responses:
+        "200":
+          description: "Rotate the refresh token"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+            Set-Cookie:
+              description: "HttpOnly host-only refresh cookie; Path=/api/v1/auth; SameSite=Lax by default; Secure in production. Clearing uses matching scope."
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/RefreshResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/auth/logout":
+    post:
+      operationId: "logout"
+      summary: "Revoke the current session"
+      description: "Verifies the refresh cookie, with bearer fallback when no valid refresh credential is available. Repeated or missing/invalid credentials are safe; clears the cookie. Existing access tokens for this family become invalid."
+      security:
+        -
+
+        -
+          RefreshCookie: []
+        -
+          BearerAuth: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/EmptyRequest"
+            example: {}
+      responses:
+        "200":
+          description: "Revoke the current session"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+            Set-Cookie:
+              description: "HttpOnly host-only refresh cookie; Path=/api/v1/auth; SameSite=Lax by default; Secure in production. Clearing uses matching scope."
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EmptyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/auth/logout-all":
+    post:
+      operationId: "logoutAll"
+      summary: "Invalidate all older sessions"
+      description: "Atomically increments the current user's authVersion, clears the cookie and revokes older session versions. Fresh subsequent logins remain valid."
+      security:
+        -
+          BearerAuth: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: false
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/EmptyRequest"
+            example: {}
+      responses:
+        "200":
+          description: "Invalidate all older sessions"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+            Set-Cookie:
+              description: "HttpOnly host-only refresh cookie; Path=/api/v1/auth; SameSite=Lax by default; Secure in production. Clearing uses matching scope."
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EmptyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/auth/forgot-password":
+    post:
+      operationId: "forgotPassword"
+      summary: "Request password recovery"
+      description: "Always returns the same generic success for unknown/disabled/present accounts and email provider failures. Rate-limit errors remain 429. Console transport requires explicit non-production opt-in and does not deliver email."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+            example:
+              email: "user@example.test"
+      responses:
+        "200":
+          description: "Request password recovery"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EmptyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/auth/reset-password":
+    post:
+      operationId: "resetPassword"
+      summary: "Consume a password reset token"
+      description: "Atomic single-use hash/expiry/account/version comparison. Replaces password, clears reset state and invalidates old sessions. Requires fresh login; invalid/expired/consumed reset tokens return 400."
+      security: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+            example:
+              token: "0000000000000000000000000000000000000000000000000000000000000000"
+              password: "new-example-password-123"
+      responses:
+        "200":
+          description: "Consume a password reset token"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+            Set-Cookie:
+              description: "HttpOnly host-only refresh cookie; Path=/api/v1/auth; SameSite=Lax by default; Secure in production. Clearing uses matching scope."
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EmptyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/auth/change-password":
+    post:
+      operationId: "changePassword"
+      summary: "Change the current password"
+      description: "Checks current credentials and rejects an unchanged password. Conditional hash/version update invalidates older sessions and requires fresh login. Concurrent stale changes may return 409."
+      security:
+        -
+          BearerAuth: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+            example:
+              currentPassword: "example-password-123"
+              newPassword: "new-example-password-123"
+      responses:
+        "200":
+          description: "Change the current password"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+            Set-Cookie:
+              description: "HttpOnly host-only refresh cookie; Path=/api/v1/auth; SameSite=Lax by default; Secure in production. Clearing uses matching scope."
+              schema:
+                type: "string"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EmptyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/auth/me":
+    get:
+      operationId: "getCurrentUser"
+      summary: "Get the authenticated user"
+      description: "Reads live user/session state and the database role on every request."
+      security:
+        -
+          BearerAuth: []
+      responses:
+        "200":
+          description: "Get the authenticated user"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/users/me":
+    patch:
+      operationId: "updateProfile"
+      summary: "Update the current user's name"
+      security:
+        -
+          BearerAuth: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+            example:
+              name: "Updated Name"
+      responses:
+        "200":
+          description: "Update the current user's name"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/admin/users":
+    get:
+      operationId: "listUsers"
+      summary: "List users as an administrator"
+      description: "Requires the live ADMIN database role. Literal escaped search; deterministic createdAt/_id descending order. Unknown query fields are rejected."
+      security:
+        -
+          BearerAuth: []
+      parameters:
+        -
+          in: "query"
+          name: "page"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        -
+          in: "query"
+          name: "limit"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 20
+        -
+          in: "query"
+          name: "search"
+          required: false
+          schema:
+            type: "string"
+            maxLength: 254
+          description: "Trimmed, literal case-insensitive name/email search."
+        -
+          in: "query"
+          name: "status"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "ACTIVE"
+              - "DISABLED"
+        -
+          in: "query"
+          name: "role"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "USER"
+              - "ADMIN"
+      responses:
+        "200":
+          description: "List users as an administrator"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UserListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/admin/users/{userId}":
+    get:
+      operationId: "getUser"
+      summary: "Get a user as an administrator"
+      security:
+        -
+          BearerAuth: []
+      parameters:
+        -
+          name: "userId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            pattern: "^[a-fA-F0-9]{24}$"
+      responses:
+        "200":
+          description: "Get a user as an administrator"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/admin/users/{userId}/status":
+    patch:
+      operationId: "updateUserStatus"
+      summary: "Update a regular user's account status"
+      description: "Requires ADMIN. Cannot modify self or any ADMIN account. Same desired state is idempotent. Disabling increments authVersion, clears reset state and revokes older sessions; activation requires fresh login."
+      security:
+        -
+          BearerAuth: []
+      parameters:
+        -
+          $ref: "#/components/parameters/Csrf"
+        -
+          $ref: "#/components/parameters/Origin"
+        -
+          name: "userId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            pattern: "^[a-fA-F0-9]{24}$"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/UpdateStatusRequest"
+            example:
+              status: "DISABLED"
+      responses:
+        "200":
+          description: "Update a regular user's account status"
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+      description: "Access JWT. Live user/session state and database role are checked."
+    RefreshCookie:
+      type: "apiKey"
+      in: "cookie"
+      name: "flowpilot_refresh"
+      description: "Default configured refresh-cookie name; HttpOnly, host-only. AUTH_COOKIE_NAME can change this."
+  headers:
+    RequestId:
+      description: "Server-generated correlation ID, also present in errors."
+      schema:
+        type: "string"
+        format: "uuid"
+  parameters:
+    Csrf:
+      name: "X-FlowPilot-CSRF"
+      in: "header"
+      required: true
+      schema:
+        type: "string"
+        const: "1"
+    Origin:
+      name: "Origin"
+      in: "header"
+      required: false
+      description: "Required for browser requests; exact configured frontend origin. Browser fetch metadata without Origin is rejected. Non-browser requests may omit it."
+      schema:
+        type: "string"
+        format: "uri"
+        example: "http://localhost:5173"
+  schemas:
+    User:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "name"
+        - "email"
+        - "role"
+        - "status"
+        - "createdAt"
+      properties:
+        id:
+          type: "string"
+          pattern: "^[a-fA-F0-9]{24}$"
+        name:
+          type: "string"
+        email:
+          type: "string"
+          format: "email"
+        role:
+          type: "string"
+          enum:
+            - "USER"
+            - "ADMIN"
+        status:
+          type: "string"
+          enum:
+            - "ACTIVE"
+            - "DISABLED"
+        createdAt:
+          type: "string"
+          format: "date-time"
+    RegisterRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "name"
+        - "email"
+        - "password"
+      properties:
+        name:
+          type: "string"
+          minLength: 2
+          maxLength: 100
+          description: "Trimmed before validation."
+        email:
+          type: "string"
+          format: "email"
+          maxLength: 254
+          description: "Trimmed and lowercased before lookup/storage."
+        password:
+          type: "string"
+          format: "password"
+          minLength: 10
+          writeOnly: true
+          description: "Preserved verbatim; maximum 72 UTF-8 bytes. No composition rules."
+    LoginRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "email"
+        - "password"
+      properties:
+        email:
+          type: "string"
+          format: "email"
+          maxLength: 254
+          description: "Trimmed and lowercased before lookup/storage."
+        password:
+          type: "string"
+          format: "password"
+          minLength: 1
+          writeOnly: true
+          description: "Maximum 72 UTF-8 bytes."
+    ForgotPasswordRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "email"
+      properties:
+        email:
+          type: "string"
+          format: "email"
+          maxLength: 254
+          description: "Trimmed and lowercased before lookup/storage."
+    ResetPasswordRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "token"
+        - "password"
+      properties:
+        token:
+          type: "string"
+          pattern: "^[a-f0-9]{64}$"
+          writeOnly: true
+        password:
+          type: "string"
+          format: "password"
+          minLength: 10
+          writeOnly: true
+          description: "Preserved verbatim; maximum 72 UTF-8 bytes. No composition rules."
+    ChangePasswordRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "currentPassword"
+        - "newPassword"
+      properties:
+        currentPassword:
+          type: "string"
+          format: "password"
+          minLength: 1
+          writeOnly: true
+          description: "Maximum 72 UTF-8 bytes."
+        newPassword:
+          type: "string"
+          format: "password"
+          minLength: 10
+          writeOnly: true
+          description: "Preserved verbatim; maximum 72 UTF-8 bytes. No composition rules."
+    UpdateProfileRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "name"
+      properties:
+        name:
+          type: "string"
+          minLength: 2
+          maxLength: 100
+          description: "Trimmed before validation."
+    UpdateStatusRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "status"
+      properties:
+        status:
+          type: "string"
+          enum:
+            - "ACTIVE"
+            - "DISABLED"
+    EmptyRequest:
+      type: "object"
+      additionalProperties: false
+      required: []
+      properties: {}
+    LoginResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "data"
+      properties:
+        success:
+          const: true
+        message:
+          type: "string"
+        data:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "user"
+            - "accessToken"
+            - "expiresIn"
+          properties:
+            user:
+              $ref: "#/components/schemas/User"
+            accessToken:
+              type: "string"
+              description: "Short-lived access JWT; keep in client memory."
+            expiresIn:
+              type: "integer"
+              minimum: 1
+              description: "Access-token lifetime in seconds."
+    RefreshResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "data"
+      properties:
+        success:
+          const: true
+        message:
+          type: "string"
+        data:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "accessToken"
+            - "expiresIn"
+          properties:
+            accessToken:
+              type: "string"
+            expiresIn:
+              type: "integer"
+              minimum: 1
+    UserResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "data"
+      properties:
+        success:
+          const: true
+        message:
+          type: "string"
+        data:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "user"
+          properties:
+            user:
+              $ref: "#/components/schemas/User"
+    UserListResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "data"
+        - "meta"
+      properties:
+        success:
+          const: true
+        message:
+          type: "string"
+        data:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "users"
+          properties:
+            users:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/User"
+        meta:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "page"
+            - "limit"
+            - "total"
+            - "totalPages"
+          properties:
+            page:
+              type: "integer"
+              minimum: 1
+            limit:
+              type: "integer"
+              minimum: 1
+              maximum: 100
+            total:
+              type: "integer"
+              minimum: 0
+            totalPages:
+              type: "integer"
+              minimum: 0
+    EmptyResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "data"
+      properties:
+        success:
+          const: true
+        message:
+          type: "string"
+        data:
+          type: "object"
+          additionalProperties: false
+          required: []
+          properties: {}
+    HealthResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "data"
+      properties:
+        success:
+          const: true
+        message:
+          const: "FlowPilot API is healthy"
+        data:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "service"
+            - "version"
+            - "status"
+          properties:
+            service:
+              const: "flowpilot-api"
+            version:
+              const: "v1"
+            status:
+              const: "healthy"
+    ReadyResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "data"
+      properties:
+        success:
+          const: true
+        message:
+          const: "FlowPilot API is ready"
+        data:
+          type: "object"
+          additionalProperties: false
+          required:
+            - "service"
+            - "version"
+            - "status"
+          properties:
+            service:
+              const: "flowpilot-api"
+            version:
+              const: "v1"
+            status:
+              const: "ready"
+    ErrorResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "success"
+        - "message"
+        - "code"
+        - "errors"
+        - "requestId"
+      properties:
+        success:
+          const: false
+        message:
+          type: "string"
+        code:
+          type: "string"
+        errors:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required:
+              - "field"
+              - "message"
+            properties:
+              field:
+                type: "string"
+              code:
+                type: "string"
+              message:
+                type: "string"
+        requestId:
+          type: "string"
+          format: "uuid"
+  responses:
+    BadRequest:
+      description: "Invalid body, parameters or query; includes field-level validation details, invalid reset credentials or incorrect current password."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: "Missing/invalid/expired authentication or revoked session. Refresh failures clear the refresh cookie."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: "Origin/CSRF verification failed, disabled account or insufficient role."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: "User does not exist."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: "Duplicate normalized email, stale concurrent password change or conflicting account update."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    PayloadTooLarge:
+      description: "Request body exceeds the configured limit."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnsupportedMediaType:
+      description: "Use application/json for body-bearing mutations; unsupported charset/encoding is rejected."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: "Configured request/account/user quota exceeded."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+        Retry-After:
+          description: "Seconds until another attempt may be made."
+          schema:
+            type: "integer"
+            minimum: 1
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: "Sanitized unexpected server failure."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unavailable:
+      description: "Database unavailable, or registration account created but session issuance failed (log in to recover)."
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Cache-Control:
+          schema:
+            type: "string"
+            const: "no-store"
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
