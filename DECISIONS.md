@@ -10,11 +10,11 @@ Controllers remain thin. Services own business rules, models own persistence/ind
 
 ## MongoDB and authentication persistence
 
-User and RefreshSession are explicit Mongoose models with typed fields, timestamps, email uniqueness and session expiry/revocation indexes. No arbitrary JSON/Mixed columns, subscription records or separate authoritative plan state were introduced.
+User and RefreshSession are explicit Mongoose models with typed fields, timestamps, email uniqueness and session expiry/revocation indexes. No arbitrary JSON/Mixed columns are used. Billing uses the separately approved Subscription and BillingEvent models; authentication remains limited to User and RefreshSession.
 
 Required authentication indexes are created additively before the HTTP listener opens. Startup fails if they cannot be created. No existing index is dropped through syncIndexes.
 
-Standalone MongoDB is supported. Security-critical transitions use single-document compare-and-set operations rather than requiring multi-document transactions. authVersion on User is the authoritative invalidation boundary; cleanup of older session documents can safely lag.
+Authentication supports standalone MongoDB. Its security-critical transitions use single-document compare-and-set operations. authVersion on User is the authoritative invalidation boundary; cleanup of older session documents can safely lag.
 
 ## Registration and login retries
 
@@ -84,7 +84,7 @@ General and endpoint/account-specific rate limits are process-local and configur
 
 Vitest/Supertest tests use actual disposable MongoDB for indexes, refresh/reset races, account status, admin behavior and entry points. Test URIs are restricted to named loopback test databases; production URIs are never used. MongoDB 7.0.14 is pinned for compatibility with this Windows environment after the package's default binary failed to start.
 
-Agenda/MongoDB persistence remains planned, reusing the existing datastore without adding Redis solely for background work. No jobs, payment processing, crawler or AI calls run. Existing plan constants remain immutable backend policy without invented prices.
+Agenda/MongoDB persistence remains planned, reusing the existing datastore without adding Redis solely for background work. No recurring-payment jobs, real charges, crawler or AI calls run. Plan constants remain immutable backend policy; mock pricing is configured separately in integer paisa.
 
 Real email delivery, business modules, deployment/CI and broader production infrastructure verification remain outstanding. A stopped/sleeping backend cannot perform continuous scheduled work.
 
@@ -111,3 +111,17 @@ React Hook Form and Zod provide consistent field validation, backend error mappi
 The light design system uses centralized Tailwind color tokens, shared controls, semantic navigation and an original SVG brand icon. Desktop navigation exposes only implemented routes; mobile navigation and confirmations use native dialog with an explicit Tab loop, Escape handling and focus restoration. The keyboard loop was added after live Chrome verification exposed focus leaving the last dialog action.
 
 Larger route pages load lazily and validation dependencies have a separate build chunk. No component framework, global state library or persistent authentication cache was added. Frontend unit tests use controlled API mocks; separate Chrome verification exercises the actual backend and isolated MongoDB.
+
+## Core billing
+
+Local mock checkout satisfies the development flow without external credentials or real payments. The UI labels mock pricing, simulation controls and absence of automatic renewal. Reserved Stripe settings are not consumed; a production provider and verified raw-body webhook implementation remain separate work.
+
+Subscription has one unique userId record and a revision. BillingEvent doubles as an event/command receipt ledger, avoiding a third persistence model. Its provider/event identifier uniquely scopes each client-generated key to user and command. All monetary values are integer paisa, currency INR; fields are typed and contain no card data or arbitrary JSON. No authentication columns changed.
+
+Subscription changes, checkout consumption and typed response receipts commit in one MongoDB transaction. Replica-set support is therefore required for billing writes and was explicitly approved. Authentication/Free reads still work on standalone MongoDB. The driver may retry transient transactions, but callbacks have no external side effects. Browser/network mutations are not automatically retried; explicit retries retain their command key while the page remains open. Reload loses the in-memory key, so checkout completion is also deduplicated by checkout ownership/identity and outcome.
+
+Matching command retries replay the original response, including after later plan changes; the current-subscription read is authoritative for current access. A conflicting key/payload or a changed terminal checkout outcome returns 409. A checkout captures the subscription revision, so stale completions cannot overwrite newer changes. Transactions roll back both the state update and receipt on failure. Receipts are not TTL-deleted; retention/archival needs an explicit future policy.
+
+Successful mock checkout starts one calendar month of access, without automatic renewal, proration or a real charge. Upgrade/downgrade and cancellation take effect immediately; failed/cancelled checkout preserves prior access. Missing, expired, pending or past-due paid state resolves to Free. No browser redirect can activate a plan. External mock events are rejected, and no public webhook receiver is mounted.
+
+Entitlement helpers reuse PLANS for website capacity, audit intervals, AI and priority. Future website creation must combine capacity enforcement and insertion atomically. Downgrades must preserve records/history, retain the oldest allowed active websites, pause excess records with SUBSCRIPTION_LIMIT, raise incompatible intervals and apply updated AI/queue policy to future jobs. These domain modules are absent, so reconciliation remains an integration contract rather than a running worker.

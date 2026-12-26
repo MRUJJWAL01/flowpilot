@@ -9,12 +9,13 @@
 | /register | Public-only registration |
 | /forgot-password | Generic password recovery request |
 | /reset-password | Recovery link consumption; accessible even when already signed in |
-| /dashboard | Protected account summary from the authenticated user |
+| /dashboard | Protected account summary and actual subscription entitlements |
 | /settings | Protected profile, password and session controls |
+| /billing | Protected plans, local mock checkout and cancellation |
 | /403 | Access-denied page |
 | /404 and unmatched paths | Not-found page |
 
-Navigation contains Dashboard and Settings. No website, billing, audit or administrative business page is exposed. The account summary uses actual name, email and account creation time; it makes no claim about unavailable business metrics.
+Navigation contains Dashboard, Billing and Settings. No website, audit or administrative business page is exposed. The account summary uses actual name, email and account creation time; it makes no claim about unavailable business metrics.
 
 ## Architecture
 
@@ -139,3 +140,11 @@ node scripts/verifyFrontend.js
 Chrome defaults to the Windows installation path; CHROME_PATH can select another installed executable. This check needs the frontend/backend development dependencies, Chrome and an available MongoDB binary. It uses only a generated flowpilot_test_browser_ database and ephemeral credentials, captures development recovery output internally and stops its owned processes. It preserves any existing dev server. Screenshots and a result JSON are saved in a temporary directory; the browser profile is removed after teardown.
 
 Exact results, limitations and unverified infrastructure are recorded in VERIFICATION.md.
+
+## Billing
+
+features/billing owns validated API responses, subscription/plan queries, price formatting, plan cards, mock checkout and cancellation. Shared application layout, cards, buttons, alerts and dialogs are reused. Prices come from the backend as integer paisa and are divided by 100 only for display.
+
+Billing mutations use client-generated command keys, immediate pending guards and disabled controls. Ambiguous failures can be explicitly retried with the same in-memory key. Confirmation retries keep their selected outcome; no query-client mutation retry runs. A confirmed pre-business ACCESS_TOKEN_EXPIRED rejection may use the existing one-time session-renewal replay with the same command key. Successful operations invalidate the user-scoped subscription query. Account switching/sign-out still clears private query state.
+
+The dashboard reads current subscription entitlements rather than inventing counts. Mock mode is labelled and requests no card fields or external credentials. See BILLING.md for backend contracts and lifecycle limits.

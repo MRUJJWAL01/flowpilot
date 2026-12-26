@@ -4,7 +4,7 @@ FlowPilot is a SaaS product for website auditing, monitoring and AI-powered reco
 
 The backend includes validated configuration, health/readiness probes, persistent user/session models, password and token services, refresh rotation, session revocation, password recovery, profile management and administrator account management. Registration/login HTTP endpoints are enabled and tested against an isolated MongoDB database.
 
-The React application includes sign-in, registration, password recovery, session restoration, a responsive account dashboard and account settings. Billing, website management, crawling, audit reports, scheduling, administrative user-management screens and AI integrations remain unimplemented.
+The React application includes authentication, a responsive account dashboard, account settings and protected Billing. Core billing supports labelled local mock checkout, plan changes, immediate cancellation and server-side entitlements. Website management, crawling, audit reports, scheduling, administrative user-management screens and AI integrations remain unimplemented.
 
 ## Architecture
 
@@ -18,19 +18,19 @@ flowpilot/
       constants/          # roles, account statuses, auth errors, plans, HTTP status
       controllers/        # health, auth, user, admin HTTP handlers
       middleware/         # validation, auth, authorization, CSRF, rate limits, errors
-      models/             # User, RefreshSession
+      models/             # User, RefreshSession, Subscription, BillingEvent
       routes/             # versioned routes
       services/
         auth/             # password, token, session, login/register, recovery
         users/
         admin/
-        billing/          # reserved
+        billing/          # checkout, receipts, subscriptions and entitlements
         websites/         # reserved
         audit/            # reserved
         ai/               # reserved
       providers/
         email/            # explicit development console transport
-        payment/          # reserved
+        payment/          # controlled local mock provider
         ai/               # reserved
       utils/
       app.js
@@ -65,7 +65,7 @@ flowpilot/
   SECURITY.md
 ```
 
-Routes define HTTP policy; controllers translate requests/responses; services own business rules; Mongoose models own persistence and indexes. app.js does not bind a port, connect to MongoDB or start jobs. server.js connects, additively creates required authentication indexes and then opens the listener. Startup fails if index creation fails; syncIndexes or automatic index removal is not used.
+Routes define HTTP policy; controllers translate requests/responses; services own business rules; Mongoose models own persistence and indexes. app.js does not bind a port, connect to MongoDB or start jobs. server.js connects, additively creates required authentication and billing indexes and then opens the listener. Startup fails if index creation fails; syncIndexes or automatic index removal is not used.
 
 ## Stack and prerequisites
 
@@ -121,7 +121,7 @@ Key backend settings:
 | LOG_LEVEL | info |
 | TEST_MONGODB_URI | Optional dedicated loopback database with a flowpilot_test_ name |
 
-Production requires HTTPS frontend origins and secure cookies; SameSite=None also requires HTTPS. Console reset-link output is rejected in production. Stripe and OpenRouter settings remain optional and inactive. Body size, database timeouts, general rate limiting and shutdown deadlines remain configurable in .env.example.
+Production requires HTTPS frontend origins and secure cookies; SameSite=None also requires HTTPS. Console reset-link output is rejected in production. Billing defaults to mock mode with no external account or API key. Stripe and OpenRouter settings remain optional and inactive. Body size, database timeouts, general rate limiting and shutdown deadlines remain configurable in .env.example.
 
 Frontend configuration defaults to VITE_API_BASE_URL=/api/v1 and VITE_API_TIMEOUT_MS=10000. Vite proxies /api to DEV_API_PROXY_TARGET=http://127.0.0.1:5000. Direct API configuration with VITE_API_BASE_URL=http://localhost:5000/api/v1 remains supported. VITE_ variables are public; never place server secrets there.
 
@@ -131,7 +131,7 @@ For local development, start the MongoDB Windows service and use the default URI
 
 For Atlas, create a least-privilege database user, restrict the network allowlist to the backend host and configure its mongodb+srv URI with the flowpilot database. Encode credential characters as required. Never use a production URI for tests.
 
-The backend needs permission to create the declared collections and indexes. User email uniqueness and session TTL/revocation indexes must exist before accepting HTTP traffic. A standalone MongoDB server is supported; authentication does not require multi-document transactions.
+The backend needs permission to create the declared collections and indexes. User email uniqueness and session TTL/revocation indexes must exist before accepting HTTP traffic. Authentication and Free reads support standalone MongoDB. Billing writes require a MongoDB replica set (a local single-node replica set or Atlas) for atomic subscription/event transactions; standalone writes return an actionable 503.
 
 ## Run independently
 
@@ -195,14 +195,16 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Tests use an isolated temporary MongoDB instance by default. The first run may download its binary. For an existing isolated local test server, set TEST_MONGODB_URI to mongodb://127.0.0.1:27017/flowpilot_test_local. Test helpers delete only known model documents inside the verified test database; they never connect to the normal application URI. If a database cannot start, integration cases are explicitly skipped and must be reported as unverified.
+Tests use an isolated temporary MongoDB instance by default. The first run may download its binary. For an existing isolated local test server, set TEST_MONGODB_URI to a loopback replica-set URI with a flowpilot_test_ database. Test helpers delete only known model documents inside the verified test database; they never connect to the normal application URI. If a database cannot start, integration cases are explicitly skipped and must be reported as unverified.
 
 Actual results and remaining checks are in docs/VERIFICATION.md. No deployment, remote changes or push is performed.
 
 ## Plans and roadmap
 
-The immutable backend plan configuration remains the source of truth: FREE allows one website and a 1440-minute audit interval without AI; PRO allows ten websites and 60-minute intervals with AI; BUSINESS uses null for unlimited websites, 15-minute intervals, AI and high job priority. No prices or subscription state have been introduced.
+The immutable backend plan configuration remains the source of truth: FREE allows one website and a 1440-minute audit interval without AI; PRO allows ten websites and 60-minute intervals with AI; BUSINESS uses null for unlimited websites, 15-minute intervals, AI and high job priority. Missing subscription records receive Free entitlements. Configurable mock prices are integer paisa, and paid access is synchronized by authenticated server-side completion.
 
-Outstanding capabilities include Stripe billing, secure website management, crawling, reports, persistent scheduling, AI recommendations, business dashboard metrics, administrative user-management screens, production email delivery and deployment/CI.
+See [billing setup and API contracts](docs/BILLING.md). Configure BILLING_PROVIDER=mock, MOCK_PRO_PRICE_PAISA=100000 and MOCK_BUSINESS_PRICE_PAISA=250000 in backend/.env; the amounts are mock monthly pricing. No credentials or real payments are needed. Open Billing, select a paid plan and confirm mock checkout. Cancellation returns to Free immediately; paid mock access expires after one calendar month without automatic renewal.
+
+Outstanding capabilities include real Stripe billing, secure website management, crawling, reports, persistent scheduling, AI recommendations, business dashboard metrics, administrative user-management screens, production email delivery and deployment/CI.
 
 A sleeping or stopped backend cannot execute continuous background work. Persistent scheduling and recovery can resume missed work but cannot eliminate hosting downtime.

@@ -2,7 +2,31 @@
 
 Date: 2026-12-26 (Asia/Calcutta).
 
-## Current results
+## Focused billing verification
+
+The full historical suites were not rerun. Checks were limited to billing, affected authentication/transport/configuration/routes and the production build.
+
+| Check | Actual result |
+| --- | --- |
+| Backend billing suite, final run | PASS: 17 tests, 0 failed/skipped; actual isolated MongoDB replica set |
+| Backend focused regression run | PASS: 57 tests across billing, plans, authentication HTTP, foundation and entrypoints; the final billing-only rerun adds the replica-set failure case |
+| Frontend billing suite, final run | PASS: 7 tests, 0 failed/skipped |
+| Frontend focused regression run | PASS: 49 tests across billing, routing, API client and validation |
+| Backend and frontend lint, final runs | PASS, exit 0 |
+| Frontend production build, final run | PASS, exit 0; entry 335.05 kB / 104.97 kB gzip; no size warning |
+| Focused actual Chrome billing flow | PASS: 18 checks, 0 failed; real backend and disposable MongoDB replica set |
+| Billing responsive layout | No horizontal overflow at 320, 375, 768, 1024 and 1440 pixels; checkout fits 320 pixels |
+| OpenAPI parse/reference check | PASS: 20 paths, 234 local references resolved |
+| Models | Approved Subscription and BillingEvent added; User and RefreshSession unchanged |
+| Git operations | Working-tree edits only; no staging, commit, remote changes, deployment or push |
+
+Backend coverage includes Free fallback, plan configuration, authentication/CSRF/input checks, owner scoping, payload-aware idempotency, concurrent checkout/outcome conflicts, stale revisions, upgrade/downgrade, failure/cancellation, transaction rollback, unsupported transaction configuration, expiry and entitlement boundaries. Browser coverage confirms activation, persistence after reload, plan changes, failure/cancellation, navigation and dashboard synchronization.
+
+Run commands and environment setup are in [BILLING.md](BILLING.md). The successful browser run saved result.json and screenshots under C:/Users/Dell/AppData/Local/Temp/flowpilot-frontend-qa-TEHcEr. Desktop billing and mobile checkout screenshots were inspected.
+
+No Stripe account, real charge, public webhook, recurring payment or production/Atlas environment was exercised. Local mock billing is the implemented provider. Receipt retention and website/scheduler/AI downgrade reconciliation remain documented integration requirements. Production hosting and other browser engines retain the limitations below.
+
+## Previous full-suite and browser baseline
 
 | Check | Actual result |
 | --- | --- |

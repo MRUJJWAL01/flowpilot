@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import app from './src/app.js'
 import { ensureAuthIndexes } from './src/config/authIndexes.js'
+import { ensureBillingIndexes } from './src/config/billingIndexes.js'
 import { env } from './src/config/env.js'
 import { connectDatabase, disconnectDatabase } from './src/config/database.js'
 import { logs, logFailure } from './src/config/logger.js'
@@ -53,6 +54,7 @@ process.on('unhandledRejection', (error) => {
 try {
   await connectDatabase()
   if (!stopping) await ensureAuthIndexes()
+  if (!stopping) await ensureBillingIndexes()
   if (!stopping) {
     server = createServer(app)
     server.requestTimeout = 30000

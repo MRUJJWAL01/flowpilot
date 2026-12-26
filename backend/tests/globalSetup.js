@@ -1,4 +1,4 @@
-import { MongoMemoryServer } from 'mongodb-memory-server'
+import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import { randomUUID } from 'node:crypto'
 import { env } from '../src/config/env.js'
 
@@ -14,7 +14,7 @@ export default async function setup(project) {
   } else {
     try {
       const databaseName = 'flowpilot_test_' + randomUUID().replaceAll('-', '')
-      server = await MongoMemoryServer.create({ binary: { version: '7.0.14' }, instance: { dbName: databaseName } })
+      server = await MongoMemoryReplSet.create({ binary: { version: '7.0.14' }, replSet: { count: 1, storageEngine: 'wiredTiger' } })
       uri = server.getUri(databaseName)
     } catch {
       console.error('Isolated MongoDB unavailable: database integration tests will be explicitly skipped')

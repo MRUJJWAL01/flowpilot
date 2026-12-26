@@ -9,7 +9,7 @@ export function safeRedirect(value, fallback = ROUTES.dashboard) {
     const decoded = decodeURIComponent(value)
     if (decoded.startsWith('//') || unsafeCharacters(decoded)) return fallback
     const url = new URL(value, 'https://flowpilot.invalid')
-    if (url.origin !== 'https://flowpilot.invalid' || ![ROUTES.dashboard, ROUTES.settings].includes(url.pathname)) return fallback
+    if (url.origin !== 'https://flowpilot.invalid' || ![ROUTES.dashboard, ROUTES.settings, ROUTES.billing].includes(url.pathname)) return fallback
     return url.pathname + url.search
   } catch { return fallback }
 }

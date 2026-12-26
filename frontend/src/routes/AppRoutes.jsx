@@ -14,6 +14,7 @@ const ForgotPasswordPage = lazy(() => import('../features/auth/pages/ForgotPassw
 const ResetPasswordPage = lazy(() => import('../features/auth/pages/ResetPasswordPage.jsx'))
 const DashboardPage = lazy(() => import('../features/dashboard/pages/DashboardPage.jsx'))
 const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage.jsx'))
+const BillingPage = lazy(() => import('../features/billing/pages/BillingPage.jsx'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx'))
 const ForbiddenPage = lazy(() => import('../pages/ForbiddenPage.jsx'))
 
@@ -35,6 +36,7 @@ export default function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path={ROUTES.dashboard} element={<DashboardPage />} />
           <Route path={ROUTES.settings} element={<SettingsPage />} />
+          <Route path={ROUTES.billing} element={<BillingPage />} />
         </Route>
       </Route>
       <Route path={ROUTES.forbidden} element={<ForbiddenPage />} />

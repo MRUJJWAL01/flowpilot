@@ -2,7 +2,7 @@ openapi: "3.1.0"
 info:
   title: "FlowPilot API"
   version: "1.0.0"
-  description: "Health, authentication, profiles and administrative user management. See AUTHENTICATION.md for setup and retry limitations. All account responses disable caching. State-changing account requests require the CSRF header and a configured browser Origin; non-browser requests may omit Origin. Passwords and refresh credentials never appear in public user objects."
+  description: "Health, authentication, profiles, administrative user management and local mock billing. See AUTHENTICATION.md for setup and retry limitations. All account responses disable caching. State-changing account requests require the CSRF header and a configured browser Origin; non-browser requests may omit Origin. Passwords and refresh credentials never appear in public user objects."
 servers:
   -
     url: "http://localhost:5000/api/v1"
@@ -729,6 +729,225 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalError"
+  "/billing/plans":
+    "get":
+      "operationId": "getBillingPlans"
+      "summary": "Get authoritative plans and mock prices"
+      "security": [{"BearerAuth":[]}]
+      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "responses":
+        "200":
+          "description": "Successful response. Matching command retries replay the original typed receipt."
+          "headers":
+            "X-Request-ID":
+              "$ref": "#/components/headers/RequestId"
+            "Cache-Control":
+              "schema":
+                "const": "no-store"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingPlansResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/billing/subscription":
+    "get":
+      "operationId": "getBillingSubscription"
+      "summary": "Get effective subscription and entitlements"
+      "security": [{"BearerAuth":[]}]
+      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "responses":
+        "200":
+          "description": "Successful response. Matching command retries replay the original typed receipt."
+          "headers":
+            "X-Request-ID":
+              "$ref": "#/components/headers/RequestId"
+            "Cache-Control":
+              "schema":
+                "const": "no-store"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingSubscriptionResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+  "/billing/checkout":
+    "post":
+      "operationId": "createBillingCheckout"
+      "summary": "Create an authenticated mock checkout"
+      "security": [{"BearerAuth":[]}]
+      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "responses":
+        "201":
+          "description": "Successful response. Matching command retries replay the original typed receipt."
+          "headers":
+            "X-Request-ID":
+              "$ref": "#/components/headers/RequestId"
+            "Cache-Control":
+              "schema":
+                "const": "no-store"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingCheckoutResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "415":
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "503":
+          "description": "BILLING_REQUIRES_REPLICA_SET or BILLING_UNAVAILABLE; explicitly retry the same command key after recovery."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ErrorResponse"
+      "parameters": [{"$ref":"#/components/parameters/Csrf"},{"$ref":"#/components/parameters/Origin"},{"name":"Idempotency-Key","in":"header","required":true,"description":"Client-generated key scoped to user and command. Conflicting payload reuse returns 409.","schema":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["plan"]
+              "properties":
+                "plan":
+                  "type": "string"
+                  "enum": ["PRO","BUSINESS"]
+  "/billing/checkout/{checkoutId}/complete":
+    "post":
+      "operationId": "completeBillingCheckout"
+      "summary": "Complete a controlled mock checkout"
+      "security": [{"BearerAuth":[]}]
+      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "responses":
+        "200":
+          "description": "Successful response. Matching command retries replay the original typed receipt."
+          "headers":
+            "X-Request-ID":
+              "$ref": "#/components/headers/RequestId"
+            "Cache-Control":
+              "schema":
+                "const": "no-store"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingCompletionResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "415":
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "503":
+          "description": "BILLING_REQUIRES_REPLICA_SET or BILLING_UNAVAILABLE; explicitly retry the same command key after recovery."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ErrorResponse"
+      "parameters": [{"$ref":"#/components/parameters/Csrf"},{"$ref":"#/components/parameters/Origin"},{"name":"Idempotency-Key","in":"header","required":true,"description":"Client-generated key scoped to user and command. Conflicting payload reuse returns 409.","schema":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"}},{"name":"checkoutId","in":"path","required":true,"schema":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["outcome"]
+              "properties":
+                "outcome":
+                  "type": "string"
+                  "enum": ["SUCCEEDED","FAILED","CANCELLED"]
+  "/billing/cancel":
+    "post":
+      "operationId": "cancelBillingSubscription"
+      "summary": "Cancel immediately and return to Free"
+      "security": [{"BearerAuth":[]}]
+      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "responses":
+        "200":
+          "description": "Successful response. Matching command retries replay the original typed receipt."
+          "headers":
+            "X-Request-ID":
+              "$ref": "#/components/headers/RequestId"
+            "Cache-Control":
+              "schema":
+                "const": "no-store"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingSubscriptionResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "415":
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "503":
+          "description": "BILLING_REQUIRES_REPLICA_SET or BILLING_UNAVAILABLE; explicitly retry the same command key after recovery."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ErrorResponse"
+      "parameters": [{"$ref":"#/components/parameters/Csrf"},{"$ref":"#/components/parameters/Origin"},{"name":"Idempotency-Key","in":"header","required":true,"description":"Client-generated key scoped to user and command. Conflicting payload reuse returns 409.","schema":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"}}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": []
+              "properties": {}
 components:
   securitySchemes:
     BearerAuth:
@@ -765,6 +984,161 @@ components:
         format: "uri"
         example: "http://localhost:5173"
   schemas:
+    "PlanEntitlements":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["maxWebsites","minAuditIntervalMinutes","aiEnabled","jobPriority"]
+      "properties":
+        "maxWebsites":
+          "type": ["integer","null"]
+          "minimum": 1
+        "minAuditIntervalMinutes":
+          "type": "integer"
+          "minimum": 1
+        "aiEnabled":
+          "type": "boolean"
+        "jobPriority":
+          "type": "string"
+          "enum": ["normal","high"]
+    "BillingSubscription":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["plan","status","billingProvider","currentPeriodStart","currentPeriodEnd","cancelAtPeriodEnd","cancelledAt"]
+      "properties":
+        "plan":
+          "type": "string"
+          "enum": ["FREE","PRO","BUSINESS"]
+        "status":
+          "type": "string"
+          "enum": ["ACTIVE","PENDING","PAST_DUE","CANCELLED"]
+        "billingProvider":
+          "const": "mock"
+        "currentPeriodStart":
+          "type": ["string","null"]
+          "format": "date-time"
+        "currentPeriodEnd":
+          "type": ["string","null"]
+          "format": "date-time"
+        "cancelAtPeriodEnd":
+          "type": "boolean"
+        "cancelledAt":
+          "type": ["string","null"]
+          "format": "date-time"
+    "BillingCheckout":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["id","plan","amountPaisa","currency","mode","expiresAt"]
+      "properties":
+        "id":
+          "type": "string"
+          "pattern": "^[a-fA-F0-9]{24}$"
+        "plan":
+          "type": "string"
+          "enum": ["PRO","BUSINESS"]
+        "amountPaisa":
+          "type": "integer"
+          "minimum": 1
+        "currency":
+          "const": "INR"
+        "mode":
+          "const": "mock"
+        "expiresAt":
+          "type": "string"
+          "format": "date-time"
+    "BillingPlansResponse":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["success","message","data"]
+      "properties":
+        "success":
+          "const": true
+        "message":
+          "type": "string"
+        "data":
+          "type": "object"
+          "additionalProperties": false
+          "required": ["mode","currency","plans"]
+          "properties":
+            "mode":
+              "const": "mock"
+            "currency":
+              "const": "INR"
+            "plans":
+              "type": "array"
+              "minItems": 3
+              "maxItems": 3
+              "items":
+                "type": "object"
+                "additionalProperties": false
+                "required": ["code","name","amountPaisa","interval","entitlements"]
+                "properties":
+                  "code":
+                    "type": "string"
+                    "enum": ["FREE","PRO","BUSINESS"]
+                  "name":
+                    "type": "string"
+                  "amountPaisa":
+                    "type": "integer"
+                    "minimum": 0
+                  "interval":
+                    "const": "month"
+                  "entitlements":
+                    "$ref": "#/components/schemas/PlanEntitlements"
+    "BillingSubscriptionResponse":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["success","message","data"]
+      "properties":
+        "success":
+          "const": true
+        "message":
+          "type": "string"
+        "data":
+          "type": "object"
+          "additionalProperties": false
+          "required": ["subscription","entitlements"]
+          "properties":
+            "subscription":
+              "$ref": "#/components/schemas/BillingSubscription"
+            "entitlements":
+              "$ref": "#/components/schemas/PlanEntitlements"
+    "BillingCheckoutResponse":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["success","message","data"]
+      "properties":
+        "success":
+          "const": true
+        "message":
+          "type": "string"
+        "data":
+          "type": "object"
+          "additionalProperties": false
+          "required": ["checkout"]
+          "properties":
+            "checkout":
+              "$ref": "#/components/schemas/BillingCheckout"
+    "BillingCompletionResponse":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["success","message","data"]
+      "properties":
+        "success":
+          "const": true
+        "message":
+          "type": "string"
+        "data":
+          "type": "object"
+          "additionalProperties": false
+          "required": ["subscription","entitlements","outcome"]
+          "properties":
+            "subscription":
+              "$ref": "#/components/schemas/BillingSubscription"
+            "entitlements":
+              "$ref": "#/components/schemas/PlanEntitlements"
+            "outcome":
+              "type": "string"
+              "enum": ["SUCCEEDED","FAILED","CANCELLED"]
     User:
       type: "object"
       additionalProperties: false

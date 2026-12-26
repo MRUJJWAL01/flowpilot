@@ -22,7 +22,7 @@ Authentication changes retain the independent Express and React applications. Th
 | Authentication tests | backend/tests/auth.test.js, backend/tests/authHttp.test.js, backend/tests/passwordHash.test.js, backend/tests/token.test.js, backend/tests/session.test.js, backend/tests/authorization.test.js, backend/tests/password.test.js, backend/tests/admin.test.js, backend/tests/authSecurity.test.js, backend/tests/entrypoints.test.js |
 | Documentation | docs/AUTHENTICATION.md |
 
-Only User and RefreshSession models exist. Reset credentials are typed nested fields on User; no separate request ledger, arbitrary JSON/Mixed field or additional authentication model was introduced.
+Authentication uses only User and RefreshSession models; billing adds the separately approved Subscription and BillingEvent. Reset credentials are typed nested fields on User; no separate request ledger, arbitrary JSON/Mixed field or additional authentication model was introduced.
 
 ## Updated files
 
@@ -43,9 +43,9 @@ Redundant .gitkeep files were removed from populated backend model, validator, a
 
 ## Preserved application scope
 
-The frontend now includes authentication, a real account dashboard and account settings. Pending form states prevent duplicate submissions, and authentication requests are not automatically retried. Business-domain screens remain outside scope.
+The frontend now includes authentication, a real account dashboard and account settings. Pending form states prevent duplicate submissions, and authentication requests are not automatically retried. Billing is implemented separately; website, audit and administrative business screens remain outside scope.
 
-Health/readiness, plan constants, independent manifests/lockfiles and reserved future-domain folders remain. No root npm workspace, TypeScript migration, Redis, payment processing, crawler, scheduler or AI integration was added.
+Health/readiness, plan constants, independent manifests/lockfiles and reserved future-domain folders remain. No root npm workspace, TypeScript migration, Redis, real payment processing, crawler, scheduler or AI integration was added.
 
 Generated dist, dependencies, binary caches, logs, test databases, local environment files and Git metadata are excluded from source tracking. No deployment, upload, remote change, commit or push was performed.
 
@@ -88,3 +88,15 @@ Updated frontend files:
 Removed the old diagnostic HomePage.jsx and redundant .gitkeep files from populated frontend auth/dashboard/context/hooks/constants directories. Reusable pre-existing utilities remain available, but no connectivity diagnostic widget appears on normal application pages.
 
 Root README.md, DECISIONS.md, SECURITY.md, docs/AUTHENTICATION.md, docs/VERIFICATION.md and this inventory now describe the implemented frontend. Backend HTTP contracts and persistence schemas remain unchanged; only the isolated browser verification scripts were added to the backend.
+
+## Core billing files
+
+- backend/src/models/Subscription.js and BillingEvent.js: approved typed subscription state and durable command receipts.
+- backend/src/config/billingIndexes.js, constants/billing.js, validators/billing.validator.js, controllers/billing.controller.js and routes/billing.routes.js: index lifecycle and protected HTTP contract.
+- backend/src/services/billing/: plan configuration projection, entitlement policy, subscription serialization, transactional commands and mock lifecycle synchronization.
+- backend/src/providers/payment/mock.provider.js: controlled mock provider interface; no external payment calls.
+- frontend/src/features/billing/: API schemas, user-scoped queries, price/interval formatting, plan cards, dashboard summary and protected Billing page.
+- backend/tests/billing.test.js and frontend/src/tests/billing.test.jsx: focused persistence, authorization, retry and UI checks.
+- backend/scripts/qa/billingChecks.js: focused actual-browser billing flow, selected with verifyFrontend.js --billing-only.
+- docs/BILLING.md and BILLING_SCHEMA_PLAN.md: setup/contracts and approved persistence fields.
+- Existing app/startup, navigation/routes/dashboard, environment examples, OpenAPI and product/security documents are updated for billing.

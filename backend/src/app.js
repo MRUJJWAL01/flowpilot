@@ -29,7 +29,7 @@ export function createApp() {
     },
     customLogLevel: (req, res, error) => error || res.statusCode >= 500 ? 'error' : 'info',
   }))
-  app.use(['/api/v1/auth', '/api/v1/users', '/api/v1/admin'], noStore)
+  app.use(['/api/v1/auth', '/api/v1/users', '/api/v1/admin', '/api/v1/billing'], noStore)
   app.use(helmet())
   app.use(cors({
     origin: (origin, callback) => {
@@ -37,7 +37,7 @@ export function createApp() {
       callback(new ApiError(403, 'Origin is not allowed', 'CORS_ORIGIN_DENIED'))
     },
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-FlowPilot-CSRF'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-FlowPilot-CSRF', 'Idempotency-Key'],
     exposedHeaders: ['X-Request-ID'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   }))

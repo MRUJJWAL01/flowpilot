@@ -6,8 +6,9 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MongoMemoryServer } from 'mongodb-memory-server'
+import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import { BrowserClient, waitUntil } from './qa/browserClient.js'
+import { verifyBilling } from './qa/billingChecks.js'
 
 const logs = {
   info: (message, details = {}) => console.info(JSON.stringify({ message, ...details })),
@@ -70,12 +71,13 @@ try {
   const debugPort = await port()
   const origin = 'http://127.0.0.1:' + frontendPort
   const databaseName = 'flowpilot_test_browser_' + randomUUID().replaceAll('-', '')
-  mongo = await MongoMemoryServer.create({ binary: { version: '7.0.14' }, instance: { dbName: databaseName } })
+  mongo = await MongoMemoryReplSet.create({ binary: { version: '7.0.14' }, replSet: { count: 1, storageEngine: 'wiredTiger' } })
   const childEnv = { ...process.env, NODE_ENV: 'development', PORT: String(backendPort),
     MONGODB_URI: mongo.getUri(databaseName), FRONTEND_URL: origin,
     JWT_ACCESS_SECRET: randomBytes(32).toString('hex'), JWT_REFRESH_SECRET: randomBytes(32).toString('hex'),
     BCRYPT_ROUNDS: '10', AUTH_COOKIE_SECURE: 'false', AUTH_COOKIE_SAME_SITE: 'lax',
-    ALLOW_CONSOLE_RESET_LINKS: 'true', LOG_LEVEL: 'info',
+    ALLOW_CONSOLE_RESET_LINKS: 'true', LOG_LEVEL: 'info', BILLING_PROVIDER: 'mock',
+    MOCK_PRO_PRICE_PAISA: '100000', MOCK_BUSINESS_PRICE_PAISA: '250000',
     API_RATE_LIMIT_MAX: '10000', AUTH_REGISTER_MAX: '10000', AUTH_LOGIN_MAX: '10000',
     AUTH_FORGOT_MAX: '10000', AUTH_RESET_MAX: '10000', AUTH_REFRESH_MAX: '10000', AUTH_CHANGE_MAX: '10000',
     AUTH_ACCOUNT_COOLDOWN_MS: '1000' }
@@ -117,6 +119,10 @@ try {
     const capture = await client.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
     await writeFile(join(artifacts, name + '.png'), Buffer.from(capture.data, 'base64'))
   }
+  if (process.argv.includes('--billing-only')) {
+    await verifyBilling({ page, origin, check, layouts, screenshot })
+    check(browserErrors === 0, 'No uncaught browser exceptions during billing')
+  } else {
   await layouts(page, 'Sign in')
   await screenshot(page, 'login-desktop')
   await page.viewport(375)
@@ -266,9 +272,10 @@ try {
   check(browserErrors === 0, 'No uncaught browser exceptions')
   const structured = backendOutput.split('\n').filter((line) => !line.includes('/reset-password#token=')).join('\n')
   check(![password, resetPassword, changedPassword, resetToken].some((secret) => structured.includes(secret)), 'Application logs omit passwords and reset credentials')
+  }
   const result = { date: new Date().toISOString(), passed: checks.length, failed: 0,
     checks, viewports: [320, 375, 768, 1024, 1440], screenshots: artifacts,
-    database: 'isolated temporary MongoDB 7.0.14', browser: 'Chrome headless' }
+    database: 'isolated temporary MongoDB 7.0.14 replica set', browser: 'Chrome headless' }
   await writeFile(join(artifacts, 'result.json'), JSON.stringify(result, null, 2))
   logs.info('Frontend browser verification passed', { passed: checks.length, artifacts })
 } catch (error) {

@@ -9,7 +9,7 @@ This document records implemented controls and outstanding requirements. The cur
 - Server-owned correlation IDs and structured sanitized error responses.
 - Proxy trust disabled by default; configured proxies must use explicit IPs/CIDRs.
 - General API limits plus authentication-specific IP/account/user controls.
-- No-store responses for authentication, profiles and administrator routes, including errors.
+- No-store responses for authentication, profiles, administrator and billing routes, including errors.
 - Strict allowlisted request schemas, normalized email and explicit public user serialization.
 - No authentication secrets, password/reset hashes or refresh-token hashes in public user responses.
 
@@ -61,7 +61,7 @@ Request logging allowlists method/path/status/duration/correlation ID and strips
 
 Tests use real isolated loopback MongoDB databases with flowpilot_test_ names, or a temporary MongoDB process. Tests never use the application's normal MONGODB_URI. Only known model documents inside the verified test database are cleaned. The production application connection function remains disabled in NODE_ENV=test; test helpers own their isolated connections.
 
-Database uniqueness, TTL indexes, refresh/reset races, live authorization, role checks, admin operations and real CLI/startup are verified by tests. Session TTL cleanup is not an authorization control; expiry is enforced by application queries. No multi-document transactions are required.
+Database uniqueness, TTL indexes, refresh/reset races, live authorization, role checks, admin operations and real CLI/startup are verified by tests. Session TTL cleanup is not an authorization control; expiry is enforced by application queries. Authentication uses single-document transitions; billing subscription/event writes require replica-set transactions.
 
 Rate-limit stores currently live in process memory and are not shared across replicas. Production recovery mail, configured-host/Atlas deployment, multi-instance rate limiting and healthy signal-draining behavior on Windows remain unverified or incomplete. See docs/VERIFICATION.md for exact results.
 
@@ -71,13 +71,13 @@ The pre-existing backend dependency audit reported 11 findings (3 moderate, 8 hi
 
 Website crawling must block private/reserved/metadata IPv4/IPv6 targets, validate DNS and every redirect, prevent rebinding, enforce response/decompression/time/page/concurrency limits, respect robots.txt and avoid forwarding credentials across origins. No crawler exists.
 
-Billing needs verified raw-body webhook signatures, durable event deduplication, payload-aware idempotency and transactional domain synchronization. No payment/webhook endpoint exists.
+Real payment integration still requires provider-authenticated raw-body webhooks, provider reconciliation and appropriate operational controls. Core billing uses authenticated local mock completion; no public webhook receiver or real payment processing is enabled.
 
 AI must treat crawled content as untrusted, isolate instructions from website data, validate provider outputs and prevent prompt injection from exposing credentials or invoking privileged operations. No AI integration exists.
 
 Persistent jobs need leases, bounded work, priority, retries/backoff, recovery and idempotency. No jobs run; storage cannot make a sleeping/stopped backend execute work.
 
-Business-domain ownership/subscription enforcement must accompany the eventual website and billing features. Those domains are not represented as implemented.
+Website-domain ownership and atomic subscription-limit enforcement must accompany website creation. Core billing ownership and entitlement policy are implemented; website reconciliation is not.
 
 ## Browser authentication controls
 
@@ -96,3 +96,13 @@ Recovery fragments are captured in memory and removed from history. StrictMode a
 Frontend logs allow only event labels, status, code and request ID metadata. UI rendering uses React text escaping; no raw server HTML or decoded JWT authorization is used. Native dialogs include an explicit Tab focus loop, cancel behavior and focus restoration.
 
 Actual Chrome integration and responsive checks are recorded in docs/VERIFICATION.md. Other browser engines, unsupported-feature behavior in production, HTTPS/proxy hosting and third-party cookie policy still require environment-specific verification.
+
+## Core billing boundaries
+
+Every billing read and command checks the existing live bearer/session authorization. Commands additionally require CSRF/origin verification, JSON, strict allowlisted fields and a client-generated Idempotency-Key. Ownership is derived from authentication, never from a supplied userId. Another user's checkout returns 404.
+
+Plans, prices, outcomes and entitlements are resolved by trusted server code. The only client-selectable outcomes belong to the explicitly labelled mock simulator and never represent real payments. External mock events are rejected. Stripe secrets are neither sent to the browser nor consumed by this mock provider.
+
+A unique subscription userId index prevents conflicting records. A unique provider/providerEventId index binds request keys to user/command and typed payload hashes. State changes, checkout outcome consumption and durable response receipts share a transaction; subscription revisions reject stale successful completions. Receipts store no arbitrary event JSON, card numbers, CVV or credentials. Sensitive responses disable caching, and logs omit bodies, headers and signing/payment secrets.
+
+Billing writes fail safely with 503 on standalone MongoDB. Query-client mutation retries are disabled; an explicit retry uses the existing in-memory command key. Successful receipt replay does not reapply a later-superseded subscription change. Paid mock access expires without renewal; expired/non-active paid state receives Free entitlements. Real gateway verification, recurring billing, receipt retention/archival and future website/scheduler reconciliation remain outside the core implementation.

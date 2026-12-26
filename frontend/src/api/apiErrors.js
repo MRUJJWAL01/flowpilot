@@ -20,6 +20,13 @@ const messages = {
   FORBIDDEN: 'You do not have access to this action.',
   PASSWORD_CHANGE_CONFLICT: 'Your password has changed. Sign in again.',
   AUTH_SUPERSEDED: 'Your session changed. Please try again.',
+  BILLING_REQUIRES_REPLICA_SET: 'Billing needs a database configuration update. Contact the administrator.',
+  BILLING_UNAVAILABLE: 'Billing is unavailable. Please retry this action.',
+  IDEMPOTENCY_CONFLICT: 'This request key was already used. Close checkout and try again.',
+  STALE_CHECKOUT: 'Your subscription changed. Select the plan again.',
+  CHECKOUT_EXPIRED: 'This checkout expired. Select the plan again.',
+  CHECKOUT_ALREADY_COMPLETED: 'This checkout has already finished. Your current plan has been refreshed.',
+  PLAN_ALREADY_ACTIVE: 'This is already your current plan.',
 }
 const permanentCodes = new Set(['AUTH_REQUIRED', 'INVALID_ACCESS_TOKEN', 'INVALID_REFRESH_TOKEN',
   'SESSION_REVOKED', 'SESSION_EXPIRED', 'TOKEN_REUSE_DETECTED', 'ACCOUNT_DISABLED'])
