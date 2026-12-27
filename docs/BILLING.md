@@ -22,7 +22,7 @@ Matching request retries return the original typed receipt, even if a later comm
 
 Subscription has a unique userId index. BillingEvent stores typed command/event receipts with a unique (provider, providerEventId) index; identifiers scope each key to user and operation. No additional authentication model or fields are added. No card data, credentials or arbitrary JSON/Mixed payloads are persisted.
 
-Subscription updates, checkout consumption and receipts share a MongoDB transaction. Billing writes require Atlas or a local replica set, including a single-node replica set. Authentication and Free reads continue to work on standalone MongoDB; billing writes return BILLING_REQUIRES_REPLICA_SET / 503 there. Required indexes are created additively before the listener opens.
+Subscription updates, checkout consumption and receipts share a MongoDB transaction. Billing writes require Atlas or a local replica set, including a single-node replica set. Authentication and Free reads continue to work on standalone MongoDB; billing writes return BILLING_REQUIRES_REPLICA_SET / 503 there. Required indexes are created additively with npm run db:indexes before production traffic. DB_ENSURE_INDEXES defaults off in production and on locally; explicit true enables startup index creation.
 
 Configure backend/.env:
 ```dotenv

@@ -34,7 +34,7 @@ One optional typed performance subdocument, absent on historical audits. Strict 
 1. performance.status, performance.nextAttemptAt, performance.leaseExpiresAt for durable performance queue discovery/recovery.
 2. userId, websiteId, performance.requestedUrl, performance.completedAt descending for recent owner-scoped cache lookup.
 
-Existing runKey, active-audit, history, audit lease and AI indexes remain intact. Startup uses additive createIndexes; no destructive migration, record rewrite or backfill of old audits.
+Existing runKey, active-audit, history, audit lease and AI indexes remain intact. The additive db:indexes command creates required indexes before production traffic; startup creation follows DB_ENSURE_INDEXES and defaults off in production. No destructive migration, record rewrite or backfill of old audits.
 
 ## Lifecycle and response contract
 
