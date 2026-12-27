@@ -1,6 +1,6 @@
 # Deployment
 
-Prepared locally on 2026-12-27. No hosting resource was created and no deployment was performed. Complete the blocked website integration in DELIVERY.md before treating this as production ready.
+Prepared locally on 2026-12-27. No hosting resource was created and no deployment was performed. Review the verification and production gates in DELIVERY.md before treating this as production ready.
 
 ## Prerequisites
 
@@ -8,14 +8,28 @@ Use Node.js 24 and independent frontend/backend installs. Billing transactions, 
 
 The backend requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of at least 32 bytes, MONGODB_URI and the actual HTTPS FRONTEND_URL. Keep secrets in hosting environment settings. backend/.env.example and frontend/.env.example document accepted variables; never upload local secrets.
 
+## Local startup troubleshooting
+
+JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct and at least 32 UTF-8 bytes. Missing or short values intentionally stop startup. Generate each independently; never copy secret values into examples.
+
+A querySrv ECONNREFUSED error with an Atlas mongodb+srv URI indicates the configured DNS resolver refused the SRV lookup. On 2026-12-27, system DNS failed while both 1.1.1.1 and 8.8.8.8 resolved the records, and a read-only database ping succeeded using those resolvers in an isolated diagnostic process. This did not change Windows DNS settings or application environment values.
+
+Fix the system/network DNS configuration, or explicitly select a resolver for a local process. From backend, this command affects only that Node process:
+
+```powershell
+node --input-type=module -e "import dns from 'node:dns'; dns.setServers(['1.1.1.1','8.8.8.8']); await import('./server.js')"
+```
+
+Use approved network DNS on managed infrastructure. The application does not silently replace system DNS. Operational logs include allowlisted network codes and lookup operations without logging database URLs, driver messages or credentials.
+
 ## Backend on Render
 
 1. Create a Web Service from the reviewed repository with backend as Root Directory, Node 24, installation npm ci --omit=dev, start npm start and health path /api/v1/ready. The root render.yaml encodes these settings and disables automatic deployment.
 2. Choose the Free compute plan explicitly. No paid service or purchase is required by this configuration.
 3. Supply MONGODB_URI and FRONTEND_URL; use generated distinct JWT secrets. Set AUTH_COOKIE_SECURE=true. For unrelated frontend/backend sites, AUTH_COOKIE_SAME_SITE=none is required by the current cookie design. Keep CORS_ORIGINS empty unless additional reviewed HTTPS frontend origins are needed.
-4. Retain BILLING_PROVIDER=mock. Prices are integer paisa. No real charge or external payment webhook is performed.
+4. Default BILLING_PROVIDER=mock needs no credentials. To use Razorpay Test Mode, configure the test keys, plan IDs and signing secret in RAZORPAY.md and register the actual HTTPS /api/v1/billing/webhooks/razorpay URL. Live keys are rejected. Prices remain integer paisa; no actual payment was performed during this implementation.
 5. Add AI_API_KEY privately for OpenRouter and AI_MODEL=openrouter/free. Keep AI_TIMEOUT_MS=60000 and AI_MAX_RETRIES=3 unless there is a reason to change them.
-6. Configure AUDIT_INTEGRATION_MODULE only after the actual Website model and SSRF-safe request adapter are supplied. Scheduler defaults: SCHEDULER_ENABLED=true, JOB_MAX_ATTEMPTS=3, JOB_RETRY_DELAY_MS=30000, JOB_CONCURRENCY=2.
+6. Leave AUDIT_INTEGRATION_MODULE empty to use the built-in Website model and safe HTTP adapter. Configure it only for a reviewed override. Scheduler defaults: SCHEDULER_ENABLED=true, JOB_MAX_ATTEMPTS=3, JOB_RETRY_DELAY_MS=30000, JOB_CONCURRENCY=2.
 7. After an authorized manual deploy, check /api/v1/health and /api/v1/ready, then inspect sanitized startup logs. The readiness endpoint confirms database connectivity, not website integration, AI provider availability or continuous background execution.
 
 Render Free web services sleep after 15 minutes without inbound traffic. Scheduled audits and AI work stop while the process sleeps; queued MongoDB state survives and can resume after wake-up. Free background workers are not offered. No continuous 24/7 scheduling guarantee is made, and no keep-awake workaround is installed. Use a persistent process on an appropriate hosting plan or your own infrastructure when continuous scheduling becomes a business requirement.

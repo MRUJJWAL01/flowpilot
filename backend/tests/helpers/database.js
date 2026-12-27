@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import { beforeAll, beforeEach, afterAll, inject } from 'vitest'
+import { Website } from '../../src/models/Website.js'
 import { User } from '../../src/models/User.js'
 import { RefreshSession } from '../../src/models/RefreshSession.js'
 import { Subscription } from '../../src/models/Subscription.js'
@@ -16,7 +17,7 @@ export function useTestDatabase() {
     await Promise.all([User.createIndexes(), RefreshSession.createIndexes(), Subscription.createIndexes(), BillingEvent.createIndexes()])
   })
   beforeEach(async () => {
-    if (testMongoUri) await Promise.all([User.deleteMany({}), RefreshSession.deleteMany({}), Subscription.deleteMany({}), BillingEvent.deleteMany({})])
+    if (testMongoUri) await Promise.all([User.deleteMany({}), RefreshSession.deleteMany({}), Subscription.deleteMany({}), BillingEvent.deleteMany({}), Website.deleteMany({})])
   })
   afterAll(async () => { await mongoose.disconnect() })
 }

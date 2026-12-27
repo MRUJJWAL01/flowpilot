@@ -77,6 +77,20 @@ describe('authentication request protections', () => {
     expect(output).not.toContain('mongodb://')
     expect(output).not.toContain('stackFrames')
   })
+  it('logs allowlisted network diagnostics without driver messages or arbitrary fields', () => {
+    let output = ''
+    const logs = pino({ ...loggerOptions, level: 'info' }, { write: (line) => { output += line } })
+    const failure = Object.assign(new Error('private-driver-credential'), { code: 'ECONNREFUSED', syscall: 'querySrv' })
+    logFailure('Database initialization failed', failure, logs)
+    const entry = JSON.parse(output)
+    expect(entry).toMatchObject({ code: 'ECONNREFUSED', operation: 'querySrv' })
+    expect(entry.hint).toContain('DNS resolver')
+    expect(output).not.toContain('private-driver-credential')
+    output = ''
+    logFailure('Database initialization failed', { name: 'Error', code: 'private-code', syscall: 'private-operation' }, logs)
+    expect(output).not.toContain('private-code')
+    expect(output).not.toContain('private-operation')
+  })
   it('keeps refresh cookies HttpOnly and scoped to authentication routes', () => {
     expect(refreshCookieOptions()).toMatchObject({ httpOnly: true, sameSite: 'lax', path: '/api/v1/auth' })
   })

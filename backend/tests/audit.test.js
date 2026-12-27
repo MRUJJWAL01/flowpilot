@@ -83,7 +83,8 @@ describe('HTML audit analysis and bounded crawling', () => {
       status: 'COMPLETED', executionToken: 'private-execution-token' })
     expect(JSON.stringify(publicReport)).not.toContain('private-execution-token')
     expect(publicReport.issuesByCategory.SEO.length).toBeGreaterThan(0)
-    expect(publicReport.unmeasuredChecks).toHaveLength(0)
+    expect(publicReport.unmeasuredChecks.every((check) => check.code === 'EMPTY_IMAGE_ALT_REVIEW')).toBe(true)
+    expect(publicReport.unmeasuredChecks).toHaveLength(2)
   })
   it('fails unsupported content and refuses a successful report for an unaudited homepage', () => {
     expect(() => analyze(Buffer.from('not html'), { headers: { 'content-type': 'application/json' } })).toThrow('supported HTML')
@@ -130,4 +131,12 @@ describe('HTML audit analysis and bounded crawling', () => {
   it('requires the safe transport adapter instead of silently falling back to unrestricted HTTP', async () => {
     await expect(executeWebsiteAudit('https://audit.example/')).rejects.toThrow('SSRF-safe HTTP request adapter')
   })
+  it('does not score an incomplete crawl as perfect and keeps empty-alt review unmeasured', () => {
+    const page = analyzeHtmlPage({ url: 'https://audit.example/', statusCode: 200, headers: { 'content-type': 'text/html' }, body: good })
+    const report = buildAuditReport({ websiteUrl: page.url, pages: [page, { url: page.url + 'unavailable', success: false, checks: [], issues: [] }], robots: { available: true }, sitemap: { available: true } })
+    expect(report.overallScore).toBeLessThan(100)
+    expect(report.issues.some((issue) => issue.code === 'CRAWL_COVERAGE')).toBe(true)
+    expect(report.crawledPages[0].checks.find((check) => check.code === 'EMPTY_IMAGE_ALT_REVIEW').status).toBe('UNMEASURED')
+  })
+
 })

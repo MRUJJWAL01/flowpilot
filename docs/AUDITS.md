@@ -2,13 +2,13 @@
 
 ## Integration status
 
-The audit engine, approved AuditRun persistence and read API are implemented independently of website registration. The user is providing the existing Website model, safe HTTP utility and Website Details page. Those files are still absent from this checkout. No replacement Website model, unrestricted HTTP fallback or background scheduler is introduced.
+Website management, the typed Website model, protected audit API, centralized safe transport, scheduler and Website Details are integrated. The built-in integration is used by default; no external adapter is required.
 
-The engine accepts the application's SSRF-safe single-hop HTTP adapter. It must validate public IPv4/IPv6 destinations and DNS answers, pin validated DNS results to the connection, reject private/reserved destinations on every request, enforce timeout and encoded/decoded size limits, preserve redirect responses, verify TLS and send no cookies or authorization credentials. It returns body, statusCode, headers, URL and measured transfer metadata. Transport integration and real-site verification remain pending those files.
+The engine uses safeHttp.service.js for single-hop public HTTP requests. DNS answers are validated and pinned, reserved destinations and unsafe redirects are rejected, TLS verification remains enabled, and encoded/decoded bodies are bounded. No application authentication credentials are sent.
 
 ## Read contract
 
-All routes use /api/v1/websites/:websiteId/audits and live bearer authentication. Website ownership is loaded from the existing Website model; absence of that module returns 503 WEBSITE_MODULE_UNAVAILABLE. Another owner's website or audit returns 404.
+All routes use /api/v1/websites/:websiteId/audits with live bearer authentication and server-loaded Website ownership. Unknown or foreign websites/audits return 404; archived website history remains readable by its owner.
 
 - GET /: paginated run summaries; page defaults to 1 and limit to 20 (maximum 100).
 - GET /latest: latest run, or audit: null when no run exists.
@@ -18,29 +18,25 @@ Unknown query fields and malformed identifiers are rejected. Responses use the e
 
 ## Engine and persistence
 
-Cheerio parses bounded HTML without running scripts or loading assets. The crawler checks robots.txt before each page and redirect target, follows at most five redirects per resource, restricts discovered pages to the resolved homepage origin, limits each audit to six attempted HTML pages and uses at most two concurrent page requests. Robots failures are handled conservatively; no authentication or crawler restriction is bypassed. Discovery excludes assets, fragments, nofollow links and obvious session/action links.
+Cheerio parses bounded HTML without running scripts or loading assets. The crawler checks robots.txt before each page and redirect target, follows at most five redirects per resource, restricts discovered pages to the resolved homepage origin, limits all HTTP hops to 32 and each audit to six attempted HTML pages and uses at most two concurrent page requests. Robots failures are handled conservatively; no authentication or crawler restriction is bypassed. Discovery excludes assets, fragments, nofollow links and obvious session/action links.
 
 The engine checks HTTP status, HTTPS, title/description presence and heuristic lengths, H1 count, heading order, canonical declarations, indexing directives, image alt attributes, viewport, language, detectable link/control names, structured markup and JSON-LD syntax. Website-level robots/sitemap observations and cross-page duplicate titles/descriptions are included. Broken-link findings cover only the crawl sample.
 
 Only actual HTTP/HTML timing, byte sizes, redirect counts and document counts are reported. No LCP, CLS, INP, rendered-layout validation, WCAG certification or PageSpeed call is claimed. No API key is needed.
 
-Scores use SEO 35%, performance 30%, accessibility 20% and best practices 15%. Each category is the percentage of measured checks that pass; unmeasured checks are excluded and reported separately. A category without measured checks scores zero. The rounded weighted sum is clamped to 0–100. Length ranges (title 30–60; description 70–160), HTTP timing (1000 ms), decoded HTML size (300 KiB) and redirect threshold (two) are review heuristics.
+New reports use scoring version html-v2; saved html-v1 reports keep their original scores. Scores use SEO 35%, performance 30%, accessibility 20% and best practices 15%. Each category is the percentage of measured checks that pass; unmeasured checks are excluded and reported separately. A category without measured checks scores zero. The rounded weighted sum is clamped to 0–100. Length ranges (title 30–60; description 70–160), HTTP timing (1000 ms), decoded HTML size (300 KiB) and redirect threshold (two) are review heuristics.
 
 AuditRun uses typed subdocuments, never raw HTML or JSON/Mixed blobs. Run keys are scoped to the user and uniquely indexed. Atomic claims have private execution tokens and a bounded lease; stale execution tokens cannot finalize a newer attempt. Retryable failures reuse the same document. Completed reports and website lastAuditAt updates share a short database transaction. Read handlers return saved reports; the manual trigger only queues work. Scheduler, worker and retry behavior are documented in SCHEDULING.md.
 
-Run queueing receives a server-loaded website record and checks its owner/status. Execution independently loads the website and checks the account. The existing website integration must bind its actual model and safe request adapter before audits can run against external sites.
+Queueing and execution use the persistent Website model and current plan policy. The first audit becomes due immediately after public validation and registration. Crawling never occurs inside the registration/manual-audit handler.
 
 ## Development execution
 
-The existing integration module exports the actual Website model and its SSRF-safe single-hop request adapter:
-```js
-export { Website } from 'the-existing-website-model'
-export { safeHttpRequest as request } from 'the-existing-safe-http-utility'
-```
+An optional integration override must export Website and a compatible safe single-hop request function. The built-in implementation is backend/src/services/websites/auditIntegration.js.
 
-These import paths must be replaced with the supplied implementation's actual paths. No adapter stub or unsafe HTTP implementation is installed.
+No override is needed for normal operation.
 
-Set AUDIT_INTEGRATION_MODULE in backend/.env to that module's path relative to backend. No PageSpeed or other API key is consumed.
+Leave AUDIT_INTEGRATION_MODULE empty for the built-in integration. No PageSpeed key is used.
 
 ```powershell
 cd backend
@@ -52,13 +48,13 @@ Use the same run key for a repeated logical request. A key reused for a differen
 
 ## Frontend integration
 
-frontend/src/features/audit/components/AuditPanel.jsx provides latest report, category/overall scores, actual page metrics, severity filtering, history pagination, individual-report selection and loading/empty/error states. It uses the existing authenticated API client and user-scoped query cache. Mount it with the existing registered website ID inside the supplied Website Details page. No replacement details route or nonfunctional navigation entry is exposed while that page is missing.
+AuditPanel is mounted in Website Details and the protected report route. It presents real scores, HTTP/HTML metrics, issue filters, paginated history and previous-report selection. Current website timestamps refresh queries even if the first run did not exist when the page opened. A trend appears only with at least two completed measured scores on the current history page.
 
 ## Verification
 
-Fixture-based engine tests and isolated MongoDB tests cover parsing, length/heading/alt checks, JSON-LD, link scope, robots restrictions, redirects, six-page bounds, individual failures, scoring, duplicate runs and atomic execution claims. Read API tests use real authentication/AuditRun persistence with a mocked website-ownership adapter. The report component has focused UI tests. These establish local behavior, not live website transport safety or completed Website Details integration.
+Fixture-based engine, safe HTTP and isolated replica-set tests cover IPv4/IPv6 restrictions, pinning, redirects, body bounds, robots policy, parsing, scoring, persistent website lifecycle and worker execution. CORE_VERIFICATION.md separates these checks from actual public-site/browser/AI results.
 
-No external website audit results are claimed. Two real-site runs must use the supplied safe HTTP implementation after integration. HTTP SSRF protection and the transaction that updates the actual Website.lastAuditAt remain integration checks.
+Current real-site results and limitations are recorded in CORE_VERIFICATION.md. No fixture report is represented as a genuine public-site result.
 
 References: [Cheerio](https://cheerio.js.org/docs/intro/), [Robots Exclusion Protocol](https://www.rfc-editor.org/rfc/rfc9309.html), [OWASP SSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
 

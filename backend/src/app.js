@@ -1,4 +1,5 @@
 import express from 'express'
+import { webhook } from './controllers/billing.controller.js'
 import helmet from 'helmet'
 import cors from 'cors'
 import cookieParser from 'cookie-parser'
@@ -43,7 +44,7 @@ export function createApp() {
   }))
   app.use(cookieParser())
   app.use('/api/v1', createApiRateLimiter())
-  // Mount verified Stripe handling with express.raw() before JSON parsing when billing is enabled.
+  app.post('/api/v1/billing/webhooks/razorpay', express.raw({ type: 'application/json', limit: env.bodyLimitBytes }), webhook)
   app.use(express.json({ limit: env.bodyLimitBytes }))
   app.use(express.urlencoded({ extended: false, limit: env.bodyLimitBytes, parameterLimit: 100 }))
   app.use('/api/v1', routes)

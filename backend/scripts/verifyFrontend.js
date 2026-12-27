@@ -10,6 +10,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import { BrowserClient, waitUntil } from './qa/browserClient.js'
 import { verifyBilling } from './qa/billingChecks.js'
 import { verifyAdmin } from './qa/adminChecks.js'
+import { verifyWebsites } from './qa/websiteChecks.js'
 
 const logs = {
   info: (message, details = {}) => console.info(JSON.stringify({ message, ...details })),
@@ -20,6 +21,7 @@ const artifacts = await mkdtemp(join(tmpdir(), 'flowpilot-frontend-qa-'))
 const children = []
 const clients = []
 const checks = []
+let websiteResults
 let mongo
 let backendOutput = ''
 let browserErrors = 0
@@ -81,7 +83,7 @@ try {
     MOCK_PRO_PRICE_PAISA: '100000', MOCK_BUSINESS_PRICE_PAISA: '250000',
     API_RATE_LIMIT_MAX: '10000', AUTH_REGISTER_MAX: '10000', AUTH_LOGIN_MAX: '10000',
     AUTH_FORGOT_MAX: '10000', AUTH_RESET_MAX: '10000', AUTH_REFRESH_MAX: '10000', AUTH_CHANGE_MAX: '10000',
-    AUTH_ACCOUNT_COOLDOWN_MS: '1000' }
+    AUTH_ACCOUNT_COOLDOWN_MS: '1000', AUDIT_INTEGRATION_MODULE: '', SCHEDULER_ENABLED: 'true' }
   const backend = start(process.execPath, ['server.js'], { cwd: join(root, 'backend'), env: childEnv })
   backend.stdout.on('data', (data) => { backendOutput += data })
   backend.stderr.on('data', (data) => { backendOutput += data })
@@ -120,7 +122,10 @@ try {
     const capture = await client.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
     await writeFile(join(artifacts, name + '.png'), Buffer.from(capture.data, 'base64'))
   }
-  if (process.argv.includes('--admin-only')) {
+  if (process.argv.includes('--websites-only')) {
+    websiteResults = await verifyWebsites({ page, origin, check, layouts, screenshot })
+    check(browserErrors === 0, 'No uncaught browser exceptions during website audits')
+  } else if (process.argv.includes('--admin-only')) {
     await verifyAdmin({ page, origin, check, layouts, screenshot, createAdmin: async (email, password) => {
       const child = start(process.execPath, ['scripts/createAdmin.js'], { cwd: join(root, 'backend'),
         env: { ...childEnv, ADMIN_NAME: 'Verification Admin', ADMIN_EMAIL: email, ADMIN_PASSWORD: password } })
@@ -288,7 +293,7 @@ try {
   check(![password, resetPassword, changedPassword, resetToken].some((secret) => structured.includes(secret)), 'Application logs omit passwords and reset credentials')
   }
   const result = { date: new Date().toISOString(), passed: checks.length, failed: 0,
-    checks, viewports: [320, 375, 768, 1024, 1440], screenshots: artifacts,
+    checks, websiteResults, viewports: [320, 375, 768, 1024, 1440], screenshots: artifacts,
     database: 'isolated temporary MongoDB 7.0.14 replica set', browser: 'Chrome headless' }
   await writeFile(join(artifacts, 'result.json'), JSON.stringify(result, null, 2))
   logs.info('Frontend browser verification passed', { passed: checks.length, artifacts })
@@ -303,7 +308,7 @@ try {
         const button = document.querySelector('button[aria-label="Account menu"]')
         const box = button?.getBoundingClientRect()
         const target = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-        return { dialogs: document.querySelectorAll('dialog[open]').length,
+        return { overflowElements: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1).slice(-12).map(el => ({tag:el.tagName, className:el.getAttribute('class'), right:el.getBoundingClientRect().right})), viewport: innerWidth, width:document.documentElement.scrollWidth, dialogs: document.querySelectorAll('dialog[open]').length,
           expanded: button?.getAttribute('aria-expanded'), scrollY, active: document.activeElement?.tagName,
           target: target?.tagName, targetLabel: target?.getAttribute('aria-label'),
           targetClass: target?.getAttribute('class'), overflow: document.body.style.overflow }

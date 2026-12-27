@@ -69,11 +69,11 @@ The pre-existing backend dependency audit reported 11 findings (3 moderate, 8 hi
 
 ## Required for future features
 
-Website crawling must block private/reserved/metadata IPv4/IPv6 targets, validate DNS and every redirect, prevent rebinding, enforce response/decompression/time/page/concurrency limits, respect robots.txt and avoid forwarding credentials across origins. The audit crawler now enforces document scope, robots policy and request budgets through an injected safe HTTP adapter. The existing SSRF-safe transport has not yet been supplied or verified; external execution remains pending that integration.
+Website HTTP requests validate canonical URLs and all DNS answers, reject private/reserved/loopback/link-local/metadata IPv4 and IPv6 (including mapped addresses), pin a validated address to each connection and revalidate every redirect. Default ports only, verified TLS, no pooled DNS reuse, encoded/decoded size caps, overall deadlines and a global eight-request concurrency bound limit resources. Robots restrictions are checked before page requests. No arbitrary client headers, application tokens or cookies are sent.
 
-Real payment integration still requires provider-authenticated raw-body webhooks, provider reconciliation and appropriate operational controls. Core billing uses authenticated local mock completion; no public webhook receiver or real payment processing is enabled.
+Mock billing uses authenticated local completion. Razorpay Test Mode adds a signed raw-body webhook and provider reconciliation; live credentials are rejected. Real merchant checkout/delivery and operational configuration remain unverified.
 
-AI must treat crawled content as untrusted, isolate instructions from website data, validate provider outputs and prevent prompt injection from exposing credentials or invoking privileged operations. No AI integration exists.
+AI must treat crawled content as untrusted, isolate instructions from website data, validate provider outputs and prevent prompt injection from exposing credentials or invoking privileged operations. The backend OpenRouter integration validates structured recommendations, grounds references in saved findings and renders output as text; these controls limit exposure but do not prove every recommendation correct.
 
 Persistent jobs need leases, bounded work, priority, retries/backoff, recovery and idempotency. No jobs run; storage cannot make a sleeping/stopped backend execute work.
 
@@ -101,7 +101,7 @@ Actual Chrome integration and responsive checks are recorded in docs/VERIFICATIO
 
 Every billing read and command checks the existing live bearer/session authorization. Commands additionally require CSRF/origin verification, JSON, strict allowlisted fields and a client-generated Idempotency-Key. Ownership is derived from authentication, never from a supplied userId. Another user's checkout returns 404.
 
-Plans, prices, outcomes and entitlements are resolved by trusted server code. The only client-selectable outcomes belong to the explicitly labelled mock simulator and never represent real payments. External mock events are rejected. Stripe secrets are neither sent to the browser nor consumed by this mock provider.
+Plans, prices, outcomes and entitlements are resolved by trusted server code. The only client-selectable outcomes belong to the explicitly labelled mock simulator and never represent real payments. External mock events are rejected. Mock billing does not consume payment credentials. Razorpay exposes only its public test Key ID and owned subscription identifier to Checkout.
 
 A unique subscription userId index prevents conflicting records. A unique provider/providerEventId index binds request keys to user/command and typed payload hashes. State changes, checkout outcome consumption and durable response receipts share a transaction; subscription revisions reject stale successful completions. Receipts store no arbitrary event JSON, card numbers, CVV or credentials. Sensitive responses disable caching, and logs omit bodies, headers and signing/payment secrets.
 
@@ -111,7 +111,7 @@ Billing writes fail safely with 503 on standalone MongoDB. Query-client mutation
 
 Audit read routes require live authentication and server-loaded website ownership, validate IDs/pagination and suppress caching. Reports are additionally filtered by userId, websiteId and auditId. Missing website integration fails with an explicit 503 rather than accepting client ownership claims. Execution checks active users and websites, uses atomic claims and fences finalization with a private token; that token is redacted and excluded from public serialization.
 
-Crawled HTML is untrusted. Parsing never executes scripts or fetches assets, report text is bounded, and frontend output uses React text escaping. Raw HTML and JSON-LD payloads are not persisted. Requests must use the supplied SSRF-safe HTTP utility with public-address validation, DNS pinning, redirect revalidation, TLS checks and encoded/decoded size caps. No direct fetch or alternative HTTP client is used as a fallback.
+Crawled HTML is untrusted. Cheerio does not execute scripts or fetch referenced assets. Reports and frontend text remain bounded/escaped; raw HTML is not persisted. The built-in transport is centralized across registration, pages, redirects, robots and sitemap requests. Safe URL validation is not domain ownership verification or proof that a target can never change its content.
 
 The actual network utility is not present, so transport SSRF safety and live external audits have not been established. Fixture transport tests validate crawler decisions without making external requests. The report UI component is tested independently; Website Details integration and actual website ownership storage are pending the supplied implementation. No background scheduler, PageSpeed call, JavaScript rendering or accessibility certification is claimed.
 
@@ -133,4 +133,17 @@ AI endpoints require live user/session state, website/audit ownership, a complet
 
 Admin endpoints enforce the ADMIN role on the server. Account data uses explicit projections; hashes, reset state, refresh credentials and provider secrets are excluded. Disabling a regular account increments authVersion and revokes sessions. Re-enabling requires a new login. Administrative accounts cannot be modified through the status endpoint.
 
-Production blockers remain: the supplied SSRF-safe website transport and lifecycle are absent, console email cannot deliver recovery links, deployed-origin cookie behavior is unverified and no deployment has been performed. See DELIVERY.md and DEPLOYMENT.md.
+Production gates remain: console email cannot deliver recovery links, live AI availability and actual Razorpay merchant setup require verification, deployed-origin cookie behavior is unverified and no deployment has been performed. The built-in website transport and lifecycle are implemented and tested. See DELIVERY.md and DEPLOYMENT.md.
+
+## Razorpay Test Mode controls
+
+Razorpay credentials are validated only in Razorpay mode; live key IDs are rejected. The Key Secret and independent Webhook Secret remain server-side and are redacted. No card information or raw webhook payload/signature is stored. The fixed official Checkout script is loaded only for a Razorpay checkout; a FlowPilot native dialog is not placed over it.
+
+Protected billing routes use live account authentication, ownership, strict body/query validation, CSRF and client request keys. Mock outcome simulation is unavailable in Razorpay mode. Mode switching cannot silently replace a pending/active remote mandate. Signature comparison uses constant time; subscription Checkout signs payment_id|the server-stored subscription ID, while webhooks sign the original bounded raw bytes before JSON parsing.
+
+Provider invoices/payments are fetched and checked for subscription association, current billing interval, exact trusted price, INR, captured status and absence of refunds. Authorization-only and failed charges do not grant paid access. Duplicate command/payment/webhook constraints, conditional leases and transactionally saved receipts protect retries and stale writers. Out-of-order events cannot overwrite a newer subscription binding with an older unpaid mandate. Ambiguous remote operations remain blocked until reconciled; no exactly-once provider guarantee is claimed.
+
+Local tests use fake credentials, mocked SDK state and a controlled HTTP server. Actual merchant Dashboard/webhook delivery, test checkout and plan IDs remain unverified. The dependency review reported 11 existing backend advisories (8 high, 3 moderate), in the HTML parser/development dependency chains. They were not silently changed during this billing task; dependency remediation requires separate compatibility review before production.
+
+
+Website create/update validation is authenticated and rate limited to 20 expensive requests per owner per minute per process. Create keys are unique per owner and preserve original receipts; duplicate normalized URLs are unique among active/paused records. Capacity changes use transactions and a conditional owner write. Archive does not remove reports or receipt history. Distributed rate limits and global multi-instance request quotas remain future infrastructure controls.

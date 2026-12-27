@@ -11,11 +11,11 @@ describe.skipIf(!testMongoUri)('audit run ownership, persistence and atomic clai
   beforeEach(async () => { await AuditRun.createIndexes(); await AuditRun.deleteMany({}) })
   const website = (userId) => ({ _id: new mongoose.Types.ObjectId(), userId, status: 'ACTIVE', url: 'https://audit.example/' })
 
-  it('reports the missing website integration without trusting a client-supplied website ID', async () => {
+  it('rejects an unknown website without trusting a client-supplied identifier', async () => {
     const user = await account()
     const response = await protectedGet('/api/v1/websites/' + new mongoose.Types.ObjectId() + '/audits/latest', user.accessToken)
-    expect(response.status).toBe(503)
-    expect(response.body.code).toBe('WEBSITE_MODULE_UNAVAILABLE')
+    expect(response.status).toBe(404)
+    expect(response.body.code).toBe('WEBSITE_NOT_FOUND')
     expect(response.headers['cache-control']).toBe('no-store')
   })
   it('deduplicates matching run keys and rejects a different logical request', async () => {

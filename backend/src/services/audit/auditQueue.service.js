@@ -1,3 +1,4 @@
+import { reconcileWebsiteEntitlements } from '../billing/websiteEntitlements.service.js'
 import mongoose from 'mongoose'
 import { z } from 'zod'
 import { AuditRun } from '../../models/AuditRun.js'
@@ -61,8 +62,13 @@ export async function discoverDueAudits(Website, now = new Date()) {
   const sites = await Website.find({ status: 'ACTIVE', nextAuditAt: { $lte: now } })
     .select('_id userId nextAuditAt').sort({ nextAuditAt: 1, _id: 1 }).limit(100).lean()
   let queued = 0
+  const reconciled = new Set()
   for (const site of sites) {
     try {
+      if (!reconciled.has(String(site.userId))) {
+        await reconcileWebsiteEntitlements(site.userId, { Website, now })
+        reconciled.add(String(site.userId))
+      }
       await enqueueWebsiteAudit(Website, site.userId, site._id,
         'scheduled:' + String(site._id) + ':' + new Date(site.nextAuditAt).toISOString(), { scheduledAt: site.nextAuditAt })
       queued++

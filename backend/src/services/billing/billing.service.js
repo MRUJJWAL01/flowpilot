@@ -1,3 +1,5 @@
+import { env } from '../../config/env.js'
+import { createRazorpayCheckout, cancelRazorpaySubscription } from './razorpayBilling.service.js'
 import { Subscription } from '../../models/Subscription.js'
 import { BillingEvent } from '../../models/BillingEvent.js'
 import { BILLING_EVENTS } from '../../constants/billing.js'
@@ -7,7 +9,14 @@ import { receiptData, receiptFields } from './subscription.service.js'
 import { ApiError } from '../../utils/ApiError.js'
 
 async function ensureSubscription(userId, session) {
+  if (await BillingEvent.exists({ userId, provider: 'razorpay', eventType: 'CHECKOUT_CREATED',
+    processingStatus: { $in: ['PENDING', 'PROCESSING', 'UNCERTAIN', 'READY'] } }).session(session)) {
+    throw new ApiError(409, 'Resolve the pending Razorpay checkout before using mock billing.', 'REMOTE_SUBSCRIPTION_EXISTS')
+  }
   const existing = await Subscription.findOne({ userId }).session(session).lean()
+  if (['razorpay', 'stripe'].includes(existing?.billingProvider) && existing.providerSubscriptionId && !['cancelled', 'completed', 'expired'].includes(existing.providerStatus)) {
+    throw new ApiError(409, 'Review and cancel the existing remote mandate before using mock billing.', 'REMOTE_SUBSCRIPTION_EXISTS')
+  }
   if (existing) return existing
   const [created] = await Subscription.create([{ userId }], { session })
   return created.toObject()
@@ -30,6 +39,7 @@ function savedReceipt(event) {
     resultCancelledAt: event.resultCancelledAt }
 }
 export async function createCheckout(userId, key, { plan }) {
+  if (env.billing.provider === 'razorpay') return createRazorpayCheckout(userId, key, { plan })
   const event = await executeBillingCommand(userId, BILLING_EVENTS.CHECKOUT_CREATED, key, { plan }, async (session, now) => {
     const subscription = await ensureSubscription(userId, session)
     if (mockProvider.getSubscription(subscription, now).plan === plan) {
@@ -40,6 +50,7 @@ export async function createCheckout(userId, key, { plan }) {
   return checkoutData(event)
 }
 export async function completeCheckout(userId, key, checkoutId, { outcome }) {
+  if (env.billing.provider !== 'mock') throw new ApiError(409, 'Use verified Razorpay checkout confirmation.', 'MOCK_BILLING_DISABLED')
   const event = await executeBillingCommand(userId, BILLING_EVENTS.CHECKOUT_COMPLETED, key,
     { checkoutId, outcome }, async (session, now) => {
       const checkout = await BillingEvent.findOne({ _id: checkoutId, userId, provider: 'mock',
@@ -71,6 +82,7 @@ export async function completeCheckout(userId, key, checkoutId, { outcome }) {
   return { outcome: event.checkoutOutcome, ...receiptData(event) }
 }
 export async function cancelSubscription(userId, key) {
+  if (env.billing.provider === 'razorpay') return cancelRazorpaySubscription(userId, key)
   const event = await executeBillingCommand(userId, BILLING_EVENTS.SUBSCRIPTION_CANCELLED, key, {},
     async (session, now) => {
       let subscription = await ensureSubscription(userId, session)

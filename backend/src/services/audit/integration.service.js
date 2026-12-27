@@ -6,7 +6,10 @@ import { ApiError } from '../../utils/ApiError.js'
 
 let integration
 export async function loadAuditIntegration() {
-  if (!env.audit.integrationModule) throw new ApiError(503, 'Website auditing is not available', 'AUDIT_INTEGRATION_UNAVAILABLE')
+  if (!env.audit.integrationModule) {
+    logs.info('Built-in website audit integration selected')
+    return import('../websites/auditIntegration.js')
+  }
   if (!integration) {
     integration = (async () => {
       const root = fileURLToPath(new URL('../../../', import.meta.url))

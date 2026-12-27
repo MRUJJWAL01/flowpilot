@@ -1,6 +1,23 @@
 # FlowPilot verification
 
-## Current verification: 2026-12-27
+Current website/core completion results: [CORE_VERIFICATION.md](CORE_VERIFICATION.md): full backend 288 passed, frontend 121 passed, final focused checks passed, lint/build passed and 20 real-site browser checks passed. Live AI generation remains blocked by provider rejection/rate limiting. That report supersedes earlier missing-integration statements below.
+
+## Razorpay verification: 2026-12-27
+
+Latest billing implementation results are recorded in [RAZORPAY_VERIFICATION.md](RAZORPAY_VERIFICATION.md). Backend full regression: 256 tests across 26 files passed; after the replacement-recovery correction, all 22 focused Razorpay tests across two files passed. Frontend: 117 tests across 14 files, lint and production build passed. Both backend lint and the actual mock-billing Chrome flow passed (18 checks). OpenAPI contains 34 paths and 370 resolved component references; package/lockfile dependencies and engines match. No real Test Mode checkout was completed: a read-only provider probe returned HTTP 401, and webhook/plan configuration is missing.
+
+Browser billing artifacts: C:/Users/Dell/AppData/Local/Temp/flowpilot-frontend-qa-CEV6Wv. Previous verification records below retain their original context.
+
+## Environment/startup diagnosis: 2026-12-27
+
+- Current backend environment was validated against every schema field: only the two signing secrets were invalid (26/29 bytes, minimum 32). Both invalid local values were replaced with independent generated secrets; validation now passes. No secret values are recorded here.
+- Earlier MongoDB failures were reproduced as querySrv ECONNREFUSED from system DNS. Both Cloudflare and Google DNS resolved Atlas records; a read-only ping of the configured database succeeded with a process-only DNS override. Windows DNS was not modified; normal startup still needs working DNS.
+- Frontend has no .env file and uses valid defaults: /api/v1, a 10000 ms timeout and the development proxy on port 5000. No secret-named VITE variables were found.
+- Mock billing is selected; missing Razorpay webhook/plan settings do not block mock mode. AI configuration is present but no inference/provider validation was requested. Website integration remains unset and auditing remains unavailable.
+- Removed credential values from backend/.env.example; actual provider credentials were preserved in the ignored local environment file.
+- Focused authentication-security, configuration and health suites: PASS, 39 tests across three files. Backend lint: PASS. Network diagnostics are logged only through an allowlist; sensitive error fields remain excluded.
+
+## Earlier verification: 2026-12-27
 
 | Check | Actual result |
 | --- | --- |

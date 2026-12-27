@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { reconcileWebsiteEntitlements } from '../billing/websiteEntitlements.service.js'
 import { AuditRun } from '../../models/AuditRun.js'
 import { User } from '../../models/User.js'
 import { Subscription } from '../../models/Subscription.js'
@@ -20,6 +21,7 @@ async function auditCounts(filter) {
     failed: counts.FAILED || 0, queued: counts.QUEUED || 0, running: counts.RUNNING || 0 }
 }
 export async function userDashboard(userId) {
+  await reconcileWebsiteEntitlements(userId)
   const owner = new mongoose.Types.ObjectId(userId)
   const Website = mongoose.models.Website
   const [counts, subscription, latest, recent, websites, upcoming] = await Promise.all([
@@ -49,7 +51,7 @@ export async function userDashboard(userId) {
   const summary = { websites: websiteCounts, audits: counts,
     averageLatestScore: measured.length ? Math.round(measured.reduce((sum, run) => sum + run.overallScore, 0) / measured.length) : null,
     highPriorityIssues: latest.reduce((sum, run) => sum + run.highPriorityIssues, 0), ...subscription,
-    usage: { current: websiteCounts?.total ?? null, limit: subscription.entitlements.maxWebsites },
+    usage: { current: websiteCounts?.active ?? null, limit: subscription.entitlements.maxWebsites },
     upcoming: upcoming?.map((site) => ({ websiteId: String(site._id), url: site.url, nextAuditAt: site.nextAuditAt })) ?? null,
     recent: recent.map((run) => ({ id: String(run._id), websiteId: String(run.websiteId), status: run.status,
       createdAt: run.createdAt, completedAt: run.completedAt || null, overallScore: run.overallScore ?? null })),

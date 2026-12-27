@@ -2,7 +2,7 @@ openapi: "3.1.0"
 info:
   title: "FlowPilot API"
   version: "1.0.0"
-  description: "Health, authentication, profiles, administrative user management and local mock billing. See AUTHENTICATION.md for setup and retry limitations. All account responses disable caching. State-changing account requests require the CSRF header and a configured browser Origin; non-browser requests may omit Origin. Passwords and refresh credentials never appear in public user objects."
+  description: "Health, authentication, profiles, website management, asynchronous audits, grounded AI suggestions, dashboards, administrative user management and mock or Razorpay Test Mode subscription billing. See RAZORPAY.md for payment setup and AUTHENTICATION.md for setup and retry limitations. All account responses disable caching. State-changing account requests require the CSRF header and a configured browser Origin; non-browser requests may omit Origin. Passwords and refresh credentials never appear in public user objects."
 servers:
   -
     url: "http://localhost:5000/api/v1"
@@ -11,7 +11,7 @@ paths:
     post:
       operationId: "queueWebsiteAudit"
       summary: "Queue an owned website audit"
-      description: "Returns the original QUEUED receipt for a matching Idempotency-Key, including after execution progresses. An empty JSON object is required. Conflicting reuse or overlapping execution returns 409; plan frequency limits return 429 with the next eligible UTC time. Crawling runs asynchronously. Website integration must be configured."
+      description: "Returns the original QUEUED receipt for a matching Idempotency-Key, including after execution progresses. An empty JSON object is required. Conflicting reuse or overlapping execution returns 409; plan frequency limits return 429 with the next eligible UTC time. Crawling runs asynchronously. Built-in website integration is used unless an explicit reviewed override is configured."
       security:
         - BearerAuth: []
       parameters:
@@ -861,9 +861,11 @@ paths:
   "/billing/checkout":
     "post":
       "operationId": "createBillingCheckout"
-      "summary": "Create an authenticated mock checkout"
-      "security": [{"BearerAuth":[]}]
-      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "summary": "Prepare subscription checkout"
+      "security":
+        -
+          "BearerAuth": []
+      "description": "Mock behavior is preserved. Razorpay uses server-owned plan IDs and durable receipts. Paid access requires a matching captured current-period invoice. Provider cancellation stops renewal and preserves previously paid access."
       "responses":
         "201":
           "description": "Successful response. Matching command retries replay the original typed receipt."
@@ -899,7 +901,21 @@ paths:
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/ErrorResponse"
-      "parameters": [{"$ref":"#/components/parameters/Csrf"},{"$ref":"#/components/parameters/Origin"},{"name":"Idempotency-Key","in":"header","required":true,"description":"Client-generated key scoped to user and command. Conflicting payload reuse returns 409.","schema":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"}}]
+      "parameters":
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+        -
+          "name": "Idempotency-Key"
+          "in": "header"
+          "required": true
+          "description": "Client-generated key scoped to user and command. Conflicting payload reuse returns 409."
+          "schema":
+            "type": "string"
+            "minLength": 1
+            "maxLength": 128
+            "pattern": "^[!-~]+$"
       "requestBody":
         "required": true
         "content":
@@ -971,9 +987,11 @@ paths:
   "/billing/cancel":
     "post":
       "operationId": "cancelBillingSubscription"
-      "summary": "Cancel immediately and return to Free"
-      "security": [{"BearerAuth":[]}]
-      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "summary": "Cancel subscription renewal"
+      "security":
+        -
+          "BearerAuth": []
+      "description": "Mock behavior is preserved. Razorpay uses server-owned plan IDs and durable receipts. Paid access requires a matching captured current-period invoice. Provider cancellation stops renewal and preserves previously paid access."
       "responses":
         "200":
           "description": "Successful response. Matching command retries replay the original typed receipt."
@@ -1009,7 +1027,21 @@ paths:
             "application/json":
               "schema":
                 "$ref": "#/components/schemas/ErrorResponse"
-      "parameters": [{"$ref":"#/components/parameters/Csrf"},{"$ref":"#/components/parameters/Origin"},{"name":"Idempotency-Key","in":"header","required":true,"description":"Client-generated key scoped to user and command. Conflicting payload reuse returns 409.","schema":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[!-~]+$"}}]
+      "parameters":
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+        -
+          "name": "Idempotency-Key"
+          "in": "header"
+          "required": true
+          "description": "Client-generated key scoped to user and command. Conflicting payload reuse returns 409."
+          "schema":
+            "type": "string"
+            "minLength": 1
+            "maxLength": 128
+            "pattern": "^[!-~]+$"
       "requestBody":
         "required": true
         "content":
@@ -1287,6 +1319,813 @@ paths:
           "$ref": "#/components/responses/InternalError"
         "503":
           "$ref": "#/components/responses/Unavailable"
+  "/billing/verify":
+    "post":
+      "operationId": "verifySubscriptionCheckout"
+      "summary": "Verify Razorpay subscription checkout"
+      "security":
+        -
+          "BearerAuth": []
+      "parameters":
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+        -
+          "name": "Idempotency-Key"
+          "in": "header"
+          "required": true
+          "description": "Client-generated key scoped to user and command. Conflicting payload reuse returns 409."
+          "schema":
+            "type": "string"
+            "minLength": 1
+            "maxLength": 128
+            "pattern": "^[!-~]+$"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/RazorpayVerificationRequest"
+      "responses":
+        "200":
+          "description": "Completed or replayed saved receipt"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingSubscriptionResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/billing/reconcile":
+    "post":
+      "operationId": "reconcileSubscription"
+      "summary": "Refresh authoritative subscription state"
+      "security":
+        -
+          "BearerAuth": []
+      "parameters":
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+        -
+          "name": "Idempotency-Key"
+          "in": "header"
+          "required": true
+          "description": "Client-generated key scoped to user and command. Conflicting payload reuse returns 409."
+          "schema":
+            "type": "string"
+            "minLength": 1
+            "maxLength": 128
+            "pattern": "^[!-~]+$"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "properties": {}
+              "required": []
+      "responses":
+        "200":
+          "description": "Completed or replayed saved receipt"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingSubscriptionResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/billing/change-plan":
+    "post":
+      "operationId": "changeSubscriptionPlan"
+      "summary": "Select a paid subscription plan"
+      "security":
+        -
+          "BearerAuth": []
+      "description": "Rejects unknown query parameters. See BILLING.md for mock lifecycle, ownership and retry guarantees."
+      "responses":
+        "201":
+          "description": "Successful response. Matching command retries replay the original typed receipt."
+          "headers":
+            "X-Request-ID":
+              "$ref": "#/components/headers/RequestId"
+            "Cache-Control":
+              "schema":
+                "const": "no-store"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingCheckoutResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "415":
+          "$ref": "#/components/responses/UnsupportedMediaType"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "500":
+          "$ref": "#/components/responses/InternalError"
+        "503":
+          "description": "BILLING_REQUIRES_REPLICA_SET or BILLING_UNAVAILABLE; explicitly retry the same command key after recovery."
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ErrorResponse"
+      "parameters":
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+        -
+          "name": "Idempotency-Key"
+          "in": "header"
+          "required": true
+          "description": "Client-generated key scoped to user and command. Conflicting payload reuse returns 409."
+          "schema":
+            "type": "string"
+            "minLength": 1
+            "maxLength": 128
+            "pattern": "^[!-~]+$"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["plan"]
+              "properties":
+                "plan":
+                  "type": "string"
+                  "enum": ["PRO","BUSINESS"]
+  "/billing/checkout/{checkoutId}":
+    "get":
+      "operationId": "getPendingSubscriptionCheckout"
+      "summary": "Retrieve an owned pending checkout"
+      "security":
+        -
+          "BearerAuth": []
+      "parameters":
+        -
+          "name": "checkoutId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[a-fA-F0-9]{24}$"
+      "responses":
+        "200":
+          "description": "Completed or replayed saved receipt"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingCheckoutResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/billing/history":
+    "get":
+      "operationId": "listBillingHistory"
+      "summary": "List owned billing activity"
+      "security":
+        -
+          "BearerAuth": []
+      "parameters":
+        -
+          "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 1000000
+            "default": 1
+        -
+          "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+      "responses":
+        "200":
+          "description": "Completed or replayed saved receipt"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/BillingHistoryResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/billing/webhooks/razorpay":
+    "post":
+      "operationId": "receiveRazorpayWebhook"
+      "summary": "Receive signed subscription lifecycle events"
+      "security": []
+      "description": "Signature verification uses the original bounded raw body. Event identifiers deduplicate delivery globally per provider. Current provider invoices and payments determine entitlement; stale event order is not applied."
+      "parameters":
+        -
+          "name": "X-Razorpay-Signature"
+          "in": "header"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[a-fA-F0-9]{64}$"
+        -
+          "name": "x-razorpay-event-id"
+          "in": "header"
+          "required": true
+          "schema":
+            "type": "string"
+            "minLength": 1
+            "maxLength": 100
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "required": ["event"]
+              "properties":
+                "event":
+                  "type": "string"
+                "payload":
+                  "type": "object"
+                "created_at":
+                  "type": "integer"
+      "responses":
+        "200":
+          "description": "Completed or replayed saved receipt"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/RazorpayWebhookResponse"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "413":
+          "$ref": "#/components/responses/PayloadTooLarge"
+        "429":
+          "$ref": "#/components/responses/TooManyRequests"
+        "503":
+          "$ref": "#/components/responses/Unavailable"
+  "/websites":
+    "get":
+      "operationId": "listWebsites"
+      "summary": "List owned websites"
+      "security":
+        -
+          "BearerAuth":
+            []
+      "parameters":
+        -
+          "name": "page"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "default": 1
+        -
+          "name": "limit"
+          "in": "query"
+          "schema":
+            "type": "integer"
+            "minimum": 1
+            "maximum": 100
+            "default": 20
+        -
+          "name": "search"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "maxLength": 100
+        -
+          "name": "status"
+          "in": "query"
+          "schema":
+            "type": "string"
+            "enum":
+              -
+                "ACTIVE"
+              -
+                "PAUSED"
+      "responses":
+        "200":
+          "description": "Successful response"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  -
+                    "success"
+                  -
+                    "message"
+                  -
+                    "data"
+                "properties":
+                  "success":
+                    "const": true
+                  "message":
+                    "type": "string"
+                  "data":
+                    "type": "object"
+                    "properties":
+                      "websites":
+                        "type": "array"
+                        "items":
+                          "allOf":
+                            -
+                              "$ref": "#/components/schemas/ManagedWebsite"
+                            -
+                              "type": "object"
+                              "properties":
+                                "latestAudit":
+                                  "type":
+                                    -
+                                      "object"
+                                    -
+                                      "null"
+                                  "properties":
+                                    "id":
+                                      "type": "string"
+                                      "pattern": "^[a-fA-F0-9]{24}$"
+                                    "status":
+                                      "type": "string"
+                                      "enum":
+                                        -
+                                          "QUEUED"
+                                        -
+                                          "RUNNING"
+                                        -
+                                          "COMPLETED"
+                                        -
+                                          "FAILED"
+                                    "overallScore":
+                                      "type":
+                                        -
+                                          "number"
+                                        -
+                                          "null"
+                                    "createdAt":
+                                      "type": "string"
+                                      "format": "date-time"
+                      "usage":
+                        "type": "object"
+                        "properties":
+                          "active":
+                            "type": "integer"
+                          "limit":
+                            "type":
+                              -
+                                "integer"
+                              -
+                                "null"
+                      "entitlements":
+                        "type": "object"
+        "400":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "401":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "403":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "404":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "409":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "429":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "503":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+    "post":
+      "operationId": "createWebsite"
+      "summary": "Validate a public website and make its initial audit immediately due"
+      "security":
+        -
+          "BearerAuth":
+            []
+      "parameters":
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+        -
+          "name": "Idempotency-Key"
+          "in": "header"
+          "required": true
+          "schema":
+            "type": "string"
+            "minLength": 1
+            "maxLength": 128
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required":
+                -
+                  "name"
+                -
+                  "url"
+                -
+                  "auditIntervalMinutes"
+              "properties":
+                "name":
+                  "type": "string"
+                  "minLength": 1
+                  "maxLength": 100
+                "url":
+                  "type": "string"
+                  "minLength": 1
+                  "maxLength": 4096
+                "auditIntervalMinutes":
+                  "type": "integer"
+                  "minimum": 1
+      "responses":
+        "202":
+          "description": "Successful response"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  -
+                    "success"
+                  -
+                    "message"
+                  -
+                    "data"
+                "properties":
+                  "success":
+                    "const": true
+                  "message":
+                    "type": "string"
+                  "data":
+                    "type": "object"
+                    "required":
+                      -
+                        "websiteId"
+                      -
+                        "accepted"
+                    "properties":
+                      "websiteId":
+                        "type": "string"
+                        "pattern": "^[a-fA-F0-9]{24}$"
+                      "accepted":
+                        "const": true
+        "400":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "401":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "403":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "404":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "409":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "429":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "503":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+  "/websites/{websiteId}":
+    "get":
+      "operationId": "getWebsite"
+      "summary": "Get owned website settings"
+      "security":
+        -
+          "BearerAuth":
+            []
+      "parameters":
+        -
+          "name": "websiteId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[a-fA-F0-9]{24}$"
+      "responses":
+        "200":
+          "description": "Successful response"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  -
+                    "success"
+                  -
+                    "message"
+                  -
+                    "data"
+                "properties":
+                  "success":
+                    "const": true
+                  "message":
+                    "type": "string"
+                  "data":
+                    "type": "object"
+                    "properties":
+                      "website":
+                        "$ref": "#/components/schemas/ManagedWebsite"
+                      "entitlements":
+                        "type": "object"
+        "400":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "401":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "403":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "404":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "409":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "429":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "503":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+    "patch":
+      "operationId": "updateWebsite"
+      "summary": "Update settings with public URL revalidation"
+      "security":
+        -
+          "BearerAuth":
+            []
+      "parameters":
+        -
+          "name": "websiteId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[a-fA-F0-9]{24}$"
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required":
+                []
+              "properties":
+                "name":
+                  "type": "string"
+                  "minLength": 1
+                  "maxLength": 100
+                "url":
+                  "type": "string"
+                  "minLength": 1
+                  "maxLength": 4096
+                "auditIntervalMinutes":
+                  "type": "integer"
+                  "minimum": 1
+              "minProperties": 1
+      "responses":
+        "200":
+          "description": "Successful response"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  -
+                    "success"
+                  -
+                    "message"
+                  -
+                    "data"
+                "properties":
+                  "success":
+                    "const": true
+                  "message":
+                    "type": "string"
+                  "data":
+                    "type": "object"
+                    "properties":
+                      "website":
+                        "$ref": "#/components/schemas/ManagedWebsite"
+        "400":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "401":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "403":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "404":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "409":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "429":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "503":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+    "delete":
+      "operationId": "archiveWebsite"
+      "summary": "Archive monitoring while retaining reports and retry receipts"
+      "security":
+        -
+          "BearerAuth":
+            []
+      "parameters":
+        -
+          "name": "websiteId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[a-fA-F0-9]{24}$"
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+      "responses":
+        "200":
+          "description": "Successful response"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  -
+                    "success"
+                  -
+                    "message"
+                  -
+                    "data"
+                "properties":
+                  "success":
+                    "const": true
+                  "message":
+                    "type": "string"
+                  "data":
+                    "type": "object"
+                    "properties":
+                      "website":
+                        "$ref": "#/components/schemas/ManagedWebsite"
+        "400":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "401":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "403":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "404":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "409":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "429":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "503":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+  "/websites/{websiteId}/status":
+    "patch":
+      "operationId": "changeWebsiteMonitoringStatus"
+      "summary": "Pause or resume monitoring within current plan limits"
+      "security":
+        -
+          "BearerAuth":
+            []
+      "parameters":
+        -
+          "name": "websiteId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[a-fA-F0-9]{24}$"
+        -
+          "$ref": "#/components/parameters/Csrf"
+        -
+          "$ref": "#/components/parameters/Origin"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required":
+                -
+                  "status"
+              "properties":
+                "status":
+                  "type": "string"
+                  "enum":
+                    -
+                      "ACTIVE"
+                    -
+                      "PAUSED"
+      "responses":
+        "200":
+          "description": "Successful response"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "required":
+                  -
+                    "success"
+                  -
+                    "message"
+                  -
+                    "data"
+                "properties":
+                  "success":
+                    "const": true
+                  "message":
+                    "type": "string"
+                  "data":
+                    "type": "object"
+                    "properties":
+                      "website":
+                        "$ref": "#/components/schemas/ManagedWebsite"
+        "400":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "401":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "403":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "404":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "409":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "429":
+          "description": "Validated or sanitized error; see WEBSITES.md"
+        "503":
+          "description": "Validated or sanitized error; see WEBSITES.md"
 components:
   securitySchemes:
     BearerAuth:
@@ -1323,6 +2162,80 @@ components:
         format: "uri"
         example: "http://localhost:5173"
   schemas:
+    "ManagedWebsite":
+      "type": "object"
+      "required":
+        -
+          "id"
+        -
+          "name"
+        -
+          "originalUrl"
+        -
+          "url"
+        -
+          "status"
+        -
+          "auditIntervalMinutes"
+        -
+          "lastAuditAt"
+        -
+          "nextAuditAt"
+        -
+          "validatedAt"
+        -
+          "createdAt"
+        -
+          "updatedAt"
+      "properties":
+        "id":
+          "type": "string"
+          "pattern": "^[a-fA-F0-9]{24}$"
+        "name":
+          "type": "string"
+        "originalUrl":
+          "type": "string"
+        "url":
+          "type": "string"
+        "status":
+          "type": "string"
+          "enum":
+            -
+              "ACTIVE"
+            -
+              "PAUSED"
+            -
+              "DELETED"
+        "auditIntervalMinutes":
+          "type": "integer"
+          "minimum": 1
+        "lastAuditAt":
+          "type":
+            -
+              "string"
+            -
+              "null"
+          "format": "date-time"
+        "nextAuditAt":
+          "type":
+            -
+              "string"
+            -
+              "null"
+          "format": "date-time"
+        "validatedAt":
+          "type":
+            -
+              "string"
+            -
+              "null"
+          "format": "date-time"
+        "createdAt":
+          "type": "string"
+          "format": "date-time"
+        "updatedAt":
+          "type": "string"
+          "format": "date-time"
     "AIAnalysis":
       "type": "object"
       "properties":
@@ -2098,7 +3011,8 @@ components:
           "type": "string"
           "enum": ["ACTIVE","PENDING","PAST_DUE","CANCELLED"]
         "billingProvider":
-          "const": "mock"
+          "type": "string"
+          "enum": ["mock","razorpay","stripe"]
         "currentPeriodStart":
           "type": ["string","null"]
           "format": "date-time"
@@ -2108,6 +3022,22 @@ components:
         "cancelAtPeriodEnd":
           "type": "boolean"
         "cancelledAt":
+          "type": ["string","null"]
+          "format": "date-time"
+        "providerStatus":
+          "type": ["string","null"]
+        "nextBillingAt":
+          "type": ["string","null"]
+          "format": "date-time"
+        "lastSyncedAt":
+          "type": ["string","null"]
+          "format": "date-time"
+        "lastPaymentStatus":
+          "type": ["string","null"]
+        "pendingPlan":
+          "type": ["string","null"]
+          "enum": ["FREE","PRO","BUSINESS"]
+        "pendingChangeAt":
           "type": ["string","null"]
           "format": "date-time"
     "BillingCheckout":
@@ -2127,9 +3057,21 @@ components:
         "currency":
           "const": "INR"
         "mode":
-          "const": "mock"
+          "type": "string"
+          "enum": ["mock","razorpay"]
         "expiresAt":
           "type": "string"
+          "format": "date-time"
+        "keyId":
+          "type": "string"
+          "pattern": "^rzp_test_"
+        "subscriptionId":
+          "type": "string"
+          "pattern": "^sub_"
+        "requiresAuthorization":
+          "type": "boolean"
+        "changeAt":
+          "type": ["string","null"]
           "format": "date-time"
     "BillingPlansResponse":
       "type": "object"
@@ -2146,7 +3088,8 @@ components:
           "required": ["mode","currency","plans"]
           "properties":
             "mode":
-              "const": "mock"
+              "type": "string"
+              "enum": ["mock","razorpay"]
             "currency":
               "const": "INR"
             "plans":
@@ -2188,6 +3131,22 @@ components:
               "$ref": "#/components/schemas/BillingSubscription"
             "entitlements":
               "$ref": "#/components/schemas/PlanEntitlements"
+            "pendingCheckout":
+              "anyOf":
+                -
+                  "type": "object"
+                  "additionalProperties": false
+                  "properties":
+                    "id":
+                      "type": "string"
+                    "plan":
+                      "type": "string"
+                      "enum": ["FREE","PRO","BUSINESS"]
+                    "status":
+                      "type": "string"
+                  "required": ["id","plan","status"]
+                -
+                  "type": "null"
     "BillingCheckoutResponse":
       "type": "object"
       "additionalProperties": false
@@ -2602,6 +3561,100 @@ components:
         requestId:
           type: "string"
           format: "uuid"
+    "RazorpayVerificationRequest":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "checkoutId":
+          "type": "string"
+          "pattern": "^[a-fA-F0-9]{24}$"
+        "razorpay_payment_id":
+          "type": "string"
+          "pattern": "^pay_[A-Za-z0-9]{1,100}$"
+        "razorpay_subscription_id":
+          "type": "string"
+          "pattern": "^sub_[A-Za-z0-9]{1,100}$"
+        "razorpay_signature":
+          "type": "string"
+          "pattern": "^[a-fA-F0-9]{64}$"
+      "required": ["checkoutId","razorpay_payment_id","razorpay_subscription_id","razorpay_signature"]
+    "BillingHistoryResponse":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "success":
+          "const": true
+        "message":
+          "type": "string"
+        "data":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "events":
+              "type": "array"
+              "items":
+                "type": "object"
+                "additionalProperties": false
+                "properties":
+                  "id":
+                    "type": "string"
+                  "provider":
+                    "type": "string"
+                  "eventType":
+                    "type": "string"
+                  "plan":
+                    "type": "string"
+                    "enum": ["FREE","PRO","BUSINESS"]
+                  "amountPaisa":
+                    "type": "integer"
+                    "minimum": 0
+                  "currency":
+                    "const": "INR"
+                  "receivedAt":
+                    "type": "string"
+                    "format": "date-time"
+                  "status":
+                    "type": "string"
+                "required": ["id","provider","eventType","plan","amountPaisa","currency","receivedAt","status"]
+          "required": ["events"]
+        "meta":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "page":
+              "type": "integer"
+              "minimum": 1
+            "limit":
+              "type": "integer"
+              "minimum": 1
+            "total":
+              "type": "integer"
+              "minimum": 0
+            "totalPages":
+              "type": "integer"
+              "minimum": 0
+          "required": ["page","limit","total","totalPages"]
+      "required": ["success","message","data","meta"]
+    "RazorpayWebhookResponse":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "success":
+          "const": true
+        "message":
+          "type": "string"
+        "data":
+          "type": "object"
+          "additionalProperties": false
+          "properties":
+            "accepted":
+              "const": true
+            "ignored":
+              "type": "boolean"
+            "duplicate":
+              "type": "boolean"
+          "required": ["accepted"]
+      "required": ["success","message","data"]
   responses:
     BadRequest:
       description: "Invalid body, parameters or query; includes field-level validation details, invalid reset credentials or incorrect current password."

@@ -28,7 +28,7 @@ function failure(error) {
   return new AuditError('CONNECTION_FAILURE', 'The website connection could not be completed', true)
 }
 // request must be the application's SSRF-safe, bounded, single-hop HTTP adapter.
-export async function crawlWebsite(websiteUrl, { request, signal, maxPages = AUDIT_LIMITS.pages,
+export async function crawlWebsite(websiteUrl, { request, signal, maxPages = Math.min(AUDIT_LIMITS.pages, env.audit.maxInternalPages + 1),
   concurrency = 2, timeoutMs = env.audit.requestTimeoutMs, politenessMs = 250, userAgent = 'FlowPilotBot/1.0' } = {}) {
   if (typeof request !== 'function') throw new TypeError('An SSRF-safe HTTP request adapter is required')
   const root = target(websiteUrl)
@@ -36,6 +36,7 @@ export async function crawlWebsite(websiteUrl, { request, signal, maxPages = AUD
   const runSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
   const limit = Math.max(1, Math.min(AUDIT_LIMITS.pages, Math.floor(maxPages) || AUDIT_LIMITS.pages))
   const parallel = Math.max(1, Math.min(2, Math.floor(concurrency) || 1))
+  let requestCount = 0
   const policies = new Map()
   const nextRequest = new Map()
   async function turn(url, delay = 0) {
@@ -45,6 +46,7 @@ export async function crawlWebsite(websiteUrl, { request, signal, maxPages = AUD
     if (time > Date.now()) await pause(time - Date.now(), undefined, { signal: runSignal })
   }
   async function hop(url, maxBytes) {
+    if (++requestCount > 32) throw new AuditError('REQUEST_BUDGET', 'The bounded crawl request budget was reached')
     const requestSignal = AbortSignal.any([runSignal, AbortSignal.timeout(Math.min(timeoutMs, 60000))])
     let abort
     const cancelled = new Promise((_, reject) => {
@@ -151,7 +153,7 @@ export async function crawlWebsite(websiteUrl, { request, signal, maxPages = AUD
     try {
       const response = await fetchUrl(new URL('/sitemap.xml', homepage.url).href, { scope: origin, checkRobots: true })
       const xml = response.body.toString('utf8').replace(/^\uFEFF/, '').trim()
-      sitemap = { available: response.statusCode === 200 && /^(?:<\?xml[^>]*>\s*)?<(?:\w+:)?(?:urlset|sitemapindex)\b/i.test(xml),
+      sitemap = { available: response.statusCode === 200 && !/<!DOCTYPE|<!ENTITY/i.test(xml) && /^(?:<\?xml[^>]*>\s*)?<(?:\w+:)?(urlset|sitemapindex)\b[^>]*>[\s\S]*<\/(?:\w+:)?\1>\s*$/i.test(xml),
         evidence: 'HTTP ' + response.statusCode }
     } catch { sitemap = { evidence: 'Not measurable under the current crawler restrictions or request limits' } }
     logs.info({ pages: pages.length, successful: pages.filter((page) => page.success).length }, 'Website crawl completed')

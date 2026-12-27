@@ -40,7 +40,10 @@ export async function generateOpenRouterSuggestions(audit, { config = env.ai, cl
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline, timeout: config.timeoutMs,
       maxRedirects: 0, maxContentLength: 262144, maxBodyLength: 262144, validateStatus: () => true,
       responseType: 'text', transformResponse: [(value) => value] })
-    if (response.status < 200 || response.status >= 300) throw providerFailure(response.status, response.headers)
+    if (response.status < 200 || response.status >= 300) {
+      logs.error({ status: response.status }, 'AI provider rejected the request')
+      throw providerFailure(response.status, response.headers)
+    }
     if (typeof response.data === 'string') {
       try { response.data = JSON.parse(response.data) } catch { throw new AIError('AI_INVALID_RESPONSE', 'The AI provider returned invalid JSON') }
     }

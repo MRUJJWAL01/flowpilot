@@ -42,6 +42,9 @@ export function buildAuditReport({ websiteUrl, pages, robots, sitemap, auditDate
       observation?.evidence || (typeof available === 'boolean' ? (available ? 'Available' : 'Unavailable') : 'Not measured'),
       'Review ' + name + ' availability and intended crawler configuration.', 'LOW')
   }
+  const failed = copies.filter((page) => !page.success).length
+  site.record('CRAWL_COVERAGE', 'BEST_PRACTICES', failed === 0, 'Crawl sample availability', failed + ' failed pages in the inspected sample',
+    'Review the failed page results; this score covers only the successfully measured sample.', 'MEDIUM')
   copies[0].checks.push(...site.checks)
   copies[0].issues.push(...site.issues)
   const scores = calculateAuditScores(copies)

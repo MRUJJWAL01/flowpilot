@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { dashboardSummary } from '../dashboard.api.js'
-import { formatDate } from '../../../utils/formatters.js'
+import { formatDateTime as formatDate } from '../../../utils/formatters.js'
 import { planName, formatInterval } from '../../billing/billing.formatters.js'
 import Card from '../../../components/ui/Card.jsx'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner.jsx'
@@ -13,6 +13,7 @@ export function DashboardContent({ summary }) {
   const reportLink = (websiteId, auditId) => summary.websites ? <Link className="text-primary underline"
     to={auditReportPath(websiteId, auditId)}>View report</Link> : null
   return <div className="space-y-6">
+    <Link to={ROUTES.websites} className="text-sm text-primary underline">View websites</Link>
     <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
       {[['Total websites', summary.websites?.total], ['Active websites', summary.websites?.active],
         ['Average audit score', summary.averageLatestScore], ['Pending audits', summary.audits.queued + summary.audits.running]]
@@ -42,7 +43,7 @@ export function DashboardContent({ summary }) {
     </div>
     <section className="space-y-3"><h2 className="text-base font-semibold">Latest scores</h2>
       {!summary.latestScores.length ? <p className="text-sm text-muted">No completed audits yet.</p> :
-        <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[480px] text-left text-sm">
+        <div className="relative overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[480px] text-left text-sm">
           <thead className="bg-canvas text-muted"><tr>{['Website', 'Score', 'Completed', ''].map((label) => <th key={label} scope="col" className="px-4 py-3">{label || <span className="sr-only">Report</span>}</th>)}</tr></thead>
           <tbody className="divide-y divide-border">{summary.latestScores.map((audit) => <tr key={audit.auditId}>
             <td className="max-w-xs break-all px-4 py-3">{audit.url || 'Unavailable'}</td><td className="px-4 py-3">{audit.overallScore ?? '—'}</td>

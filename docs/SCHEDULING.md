@@ -1,12 +1,12 @@
 # Audit scheduling
 
-The scheduler uses one UTC node-cron task every minute and the existing AuditRun collection. A bounded worker checks eligible jobs every five seconds. No additional database entity or field is introduced.
+The scheduler uses one UTC node-cron task every minute and AuditRun persistence. A bounded worker checks queued work every five seconds. Website stores monitoring lifecycle and due dates; AI state remains embedded in AuditRun.
 
 ## Integration contract
 
-Website management is absent from this checkout. Set AUDIT_INTEGRATION_MODULE to an existing JavaScript module inside backend exporting Website and the SSRF-safe single-hop request function described in AUDITS.md. Scheduling requires the existing Website schema to contain userId, url, status, nextAuditAt and lastAuditAt. Optional auditIntervalMinutes uses at least the current plan minimum. Missing fields are reported; the scheduler never creates them. The Website Details page and its lifecycle handlers must be supplied before registration, schedule editing, pause/resume and dashboard integration can be verified.
+The approved built-in Website model and safe request adapter are loaded by default. AUDIT_INTEGRATION_MODULE is an optional reviewed override, not a required setup value. Website creation is immediately due; creation, schedule edits, pause/resume, archival and dashboard reads use the current entitlement policy.
 
-The supplied Website model must declare a compound index on status and nextAuditAt. Configure new websites with nextAuditAt equal to their creation time. Call reconcileWebsiteSchedule after schedule changes or resume. Persist pause/deletion before returning; workers check status again before claiming and completing. Due discovery and worker dispatch enforce current subscription limits, including a deterministic oldest-active-website allowance after downgrade.
+Website declares the status/nextAuditAt due index. Creation and resume use short owner-serialized transactions; pause/archive is persisted before returning. Dispatch and finalization recheck status, frequency and oldest-active capacity. Missed schedules create one current run, with no large historical backlog.
 
 ## Manual queue contract
 
@@ -31,13 +31,13 @@ JOB_MAX_ATTEMPTS=3
 JOB_RETRY_DELAY_MS=30000
 JOB_CONCURRENCY=2
 
-Start with the normal backend start command. Imports and test processes do not launch timers. Missing integration leaves the API available and reports background execution as unavailable in server logs. Disabling the scheduler stops automatic discovery and worker dispatch; queued jobs remain durable.
+Start with the normal backend start command. Imports and test processes do not launch timers. The built-in integration is available without an environment path; an invalid explicit override logs an error and leaves other API modules available. Disabling the scheduler stops both discovery and dispatch while queued jobs remain durable.
 
 A persistent Node.js process is required; serverless HTTP invocations cannot provide continuous cron execution. Concurrency is per process. Multiple processes share MongoDB claims and unique indexes, but aggregate concurrency grows with process count. Database availability is required for claims, retries and finalization.
 
-A completion callback receives the audit identifier, structured report, website identifier and current AI entitlement. Callback failures are isolated from saved audits; no AI generation is implemented.
+A completion callback receives audit ID, structured report, website ID and current AI entitlement. It queues eligible AI work only after report persistence. AI failures remain isolated from successful audits.
 
-Frontend integration: pass websiteId, the server-loaded website and current minAuditIntervalMinutes to AuditPanel. It polls active runs every three seconds, displays actual retry/attempt data, disables ineligible manual requests and refreshes audit/website queries after completion. No Website Details route is created while its implementation is absent.
+Website Details mounts AuditPanel with server-loaded website settings and current entitlements. Initial pending schedules and queued/running runs poll; terminal report polling stops. Website lifecycle timestamp changes invalidate history/latest queries, covering subsequent scheduled jobs. Reports, website data and dashboard data refresh after completion.
 
 The older AUDIT_JOB_CONCURRENCY and AUDIT_MAX_RETRIES settings remain accepted for configuration compatibility. Background execution uses JOB_CONCURRENCY and JOB_MAX_ATTEMPTS instead.
 

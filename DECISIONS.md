@@ -114,7 +114,7 @@ Larger route pages load lazily and validation dependencies have a separate build
 
 ## Core billing
 
-Local mock checkout satisfies the development flow without external credentials or real payments. The UI labels mock pricing, simulation controls and absence of automatic renewal. Reserved Stripe settings are not consumed; a production provider and verified raw-body webhook implementation remain separate work.
+Local mock checkout satisfies the development flow without external credentials or real payments. The UI labels mock pricing, simulation controls and absence of automatic renewal. Razorpay Test Mode is the supported external subscription provider; mock behavior remains separate and unchanged.
 
 Subscription has one unique userId record and a revision. BillingEvent doubles as an event/command receipt ledger, avoiding a third persistence model. Its provider/event identifier uniquely scopes each client-generated key to user and command. All monetary values are integer paisa, currency INR; fields are typed and contain no card data or arbitrary JSON. No authentication columns changed.
 
@@ -122,9 +122,9 @@ Subscription changes, checkout consumption and typed response receipts commit in
 
 Matching command retries replay the original response, including after later plan changes; the current-subscription read is authoritative for current access. A conflicting key/payload or a changed terminal checkout outcome returns 409. A checkout captures the subscription revision, so stale completions cannot overwrite newer changes. Transactions roll back both the state update and receipt on failure. Receipts are not TTL-deleted; retention/archival needs an explicit future policy.
 
-Successful mock checkout starts one calendar month of access, without automatic renewal, proration or a real charge. Upgrade/downgrade and cancellation take effect immediately; failed/cancelled checkout preserves prior access. Missing, expired, pending or past-due paid state resolves to Free. No browser redirect can activate a plan. External mock events are rejected, and no public webhook receiver is mounted.
+Successful mock checkout starts one calendar month of access, without automatic renewal, proration or a real charge. Upgrade/downgrade and cancellation take effect immediately; failed/cancelled checkout preserves prior access. Missing, expired, pending or past-due paid state resolves to Free. No browser redirect can activate a plan. External mock events are rejected. The independent Razorpay endpoint verifies its raw-body signature and authoritative provider state.
 
-Entitlement helpers reuse PLANS for website capacity, audit intervals, AI and priority. Future website creation must combine capacity enforcement and insertion atomically. Downgrades must preserve records/history, retain the oldest allowed active websites, pause excess records with SUBSCRIPTION_LIMIT, raise incompatible intervals and apply updated AI/queue policy to future jobs. These domain modules are absent, so reconciliation remains an integration contract rather than a running worker.
+Entitlement helpers reuse PLANS for active website capacity, intervals, AI and queue priority. Website creation/resume uses short replica-set transactions and a conditional write to the existing User.updatedAt field to serialize owner capacity decisions; authVersion is unchanged. Downgrades retain the oldest allowed active records, pause excess records without deleting reports and raise incompatible intervals. Billing reconciliation, website/dashboard reads, due discovery and dispatch apply current effective entitlements. Upgrades permit explicit resume rather than silently reactivating user-paused sites.
 
 ## Website audit engine
 
@@ -136,7 +136,7 @@ Scoring version html-v1 uses equal-weight measured checks within each category, 
 
 AuditRun uses approved typed fields/subdocuments and stores no raw HTML or JSON/Mixed blob. User-scoped unique run keys make retries durable. Atomic claims use private execution tokens and expiring leases, with bounded retry counts. Stale executors cannot overwrite a newer claim. Final report and Website.lastAuditAt persistence use one short transaction outside crawling.
 
-The provided website integration remains a prerequisite. The actual Website model and safe transport are absent; no replacement is introduced. Report reads fail explicitly with 503 until the existing model is loaded. The frontend report panel is implemented but is not mounted into a nonexistent Website Details page. Two-site external verification, actual transport SSRF validation and Website.lastAuditAt transaction integration remain unverified. Background scheduling and manual queueing are implemented behind the same missing integration boundary; see the scheduling decision below.
+The approved Website model and built-in safe HTTP adapter complete the prior missing integration. The Website Details page mounts AuditPanel with current settings and entitlements. An optional AUDIT_INTEGRATION_MODULE override remains compatible. Existing AuditRun reports and four-category scores remain readable.
 
 ## Persistent audit scheduling
 
@@ -144,9 +144,9 @@ One UTC node-cron task discovers due websites every minute. AuditRun stores the 
 
 Workers claim with an atomic token/lease update and finalize only while the token and lease remain valid. Expired executions can be reclaimed, and exhausted executions become terminal. Classified transient failures return to QUEUED with exponential backoff, derived from completedAt and attemptCount. Permanent and unexpected failures do not automatically retry. JOB_MAX_ATTEMPTS counts total attempts, including crash recovery.
 
-Current account, ownership, website status, subscription capacity and audit interval are checked before dispatch and again before saving a report. Business jobs receive priority from current subscription records. Retry checks exclude the same run; new manual runs cannot bypass plan frequency. Oldest active websites retain capacity after a downgrade. Lifecycle reconciliation is provided as a helper; the missing website module must call it on creation/resume/schedule changes.
+Current account, ownership, website status, active capacity and audit interval are checked before dispatch and again before saving. Website lifecycle transactions recalculate due time using prior runs and lastAuditAt; pause/resume, edits and manual requests cannot reset the frequency limit. URL edits require public revalidation and wait until active execution finishes. Business jobs receive current-plan priority.
 
-The process must stay alive. Concurrency is per process; multiple instances share MongoDB claims but increase total execution concurrency. Candidate discovery is bounded to 100 per pass; larger installations need cursor-based fair discovery and a dedicated worker deployment. The actual Website schema, its due index, safe HTTP transport and Details page are still absent and are not recreated. No live audit or dashboard end-to-end result is claimed.
+The process must stay alive. Concurrency is per process; multiple instances share MongoDB claims but increase aggregate concurrency. Candidate discovery is bounded to 100 per pass and missed schedules collapse into one current run rather than historical catch-up. Larger installations need indexed cursor discovery and measured fairness. Real-site verification is recorded separately from local fixtures in CORE_VERIFICATION.md.
 
 ## AI analysis and account dashboards
 
@@ -159,3 +159,25 @@ The shared worker bounds combined audit/AI concurrency and retains current Busin
 Dashboards aggregate real owner-scoped audits, latest completed website scores and current plan limits. Missing website counts/schedules are null rather than fabricated zero values. Admin plan filtering uses effective subscription state and explicitly projected public account fields. Existing policy disallows changing administrative accounts, protecting self-access and the last administrator. No unrestricted role editor is introduced.
 
 At 10,000 users, bounded single-process crawl concurrency and repeated due/AI discovery are likely bottlenecks before any scaling guarantee can be made. Large report aggregations and global subscription-priority scans also need measurement, indexed cursors and fair queue selection. A dedicated worker deployment, bounded report retention and shared request quotas would require load evidence and business decisions. Render Free sleep prevents continuous execution; the prepared configuration is for demonstrations, not a 24/7 production guarantee.
+
+## Razorpay recurring billing
+
+Stripe was reserved rather than implemented. Its unused SDK/configuration were removed; old environment entries are ignored and historical provider records are retained. BILLING_PROVIDER alone selects mock or razorpay. Stripe currently documents invitation-only onboarding for India ([official status](https://support.stripe.com/questions/stripe-accounts-are-invite-only-in-india?locale=en-GB), checked 2026-12-27). Razorpay was selected for the requested INR recurring test flow; availability of specific mandate methods still depends on the merchant account.
+
+The existing two billing models were extended with explicitly approved typed fields and indexes. A command is durable before remote execution, and one unresolved checkout per user prevents competing mandates. Conditional leases serialize provider actions; provider calls are outside retryable MongoDB transactions. Receipts, payment deduplication and subscription state commit together. Unknown create acceptance is searched by its stored provider note and is not blindly retried. Unresolved operations require explicit reconciliation/review, trading automatic recovery speed for duplicate-charge prevention.
+
+Checkout uses payment_id plus the stored subscription ID for its signature. A captured, unrefunded, full-price INR invoice must match the current provider interval before extending access. This intentionally excludes authorisation-only charges, taxes/add-ons/offers and proration. Provider status is distinct from the saved paid interval: failed renewals never extend access, and already-paid access survives cancellation/halt until expiry. Webhooks deduplicate globally by provider event ID and fetch current provider state rather than applying delivery order.
+
+Supported plan changes are scheduled at cycle end. Domestic-card, UPI and other mandate capabilities cannot be assumed to support in-place changes; see [Razorpay update restrictions](https://razorpay.com/docs/payments/subscriptions/update/). Unsupported updates use confirmed cancellation before creating a replacement starting at paid expiry and requiring new Checkout authorization. No refund or immediate proration is promised. Mock plans retain their original immediate simulation behavior.
+
+Website capacity reconciliation reuses current audit policy and the approved persistent Website model. It pauses excess records without deletion. Mock remains useful without provider credentials. Real Razorpay checkout/webhook delivery, merchant configuration and payment-method compatibility remain separate manual verification gates.
+
+## Website and transport completion
+
+The prior audit/AI/job modules were retained. Website CRUD, a safe native HTTP transport and frontend lifecycle pages were missing. Creation stores a private client key/payload digest on Website and returns a constant accepted receipt; archived records retain retry receipts. Website is the only new persistence model; no User or AuditRun field was added.
+
+Safe requests validate every DNS answer and connect through a pinned lookup callback with a fresh nonpooled connection. Both compressed and decompressed bodies are capped at 2 MiB, protocols/default ports are restricted, redirects are exposed for revalidation, and application cookies/authorization are never forwarded. Registration checks robots rules within an eight-second budget. The crawler caps all requests at 32, page attempts at six, concurrency at two and duration at 120 seconds. Internal query variants and obvious action/admin paths are excluded. Domain ownership verification is not required; it remains a possible production control.
+
+Scoring html-v2 preserves the four established categories and weights rather than invalidating historical score contracts. Technical findings remain in best practices and content findings in SEO. Added content/button/structured-data checks and sample-coverage findings use the existing typed check schema. Empty alt text is flagged for manual review rather than called a definite violation. Older html-v1 reports retain their saved version and scores. Different versions should be interpreted accordingly in the history trend.
+
+Three key trade-offs are native pinned HTTP instead of browser rendering (bounded resources, no rendered metrics), owner serialization through an existing timestamp instead of a new lock model (simple atomic capacity with one extra owner write), and retaining existing score categories instead of changing response/model contracts (compatible history, explicit grouping of technical/content checks). Global owner scans, report aggregation and single-process crawl throughput remain likely first bottlenecks at 10,000 users; no load capacity is claimed.

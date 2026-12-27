@@ -18,6 +18,8 @@ const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage.
 const BillingPage = lazy(() => import('../features/billing/pages/BillingPage.jsx'))
 const AdminDashboardPage = lazy(() => import('../features/admin/pages/AdminDashboardPage.jsx'))
 const AdminUsersPage = lazy(() => import('../features/admin/pages/AdminUsersPage.jsx'))
+const WebsitesPage = lazy(() => import('../features/websites/pages/WebsitesPage.jsx'))
+const WebsiteDetailsPage = lazy(() => import('../features/websites/pages/WebsiteDetailsPage.jsx'))
 const AuditReportPage = lazy(() => import('../features/audit/pages/AuditReportPage.jsx'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx'))
 const ForbiddenPage = lazy(() => import('../pages/ForbiddenPage.jsx'))
@@ -41,6 +43,8 @@ export default function AppRoutes() {
           <Route path={ROUTES.dashboard} element={<DashboardPage />} />
           <Route path={ROUTES.settings} element={<SettingsPage />} />
           <Route path={ROUTES.billing} element={<BillingPage />} />
+          <Route path={ROUTES.websites} element={<WebsitesPage />} />
+          <Route path={ROUTES.websiteDetails} element={<WebsiteDetailsPage />} />
           <Route path={ROUTES.auditReport} element={<AuditReportPage />} />
           <Route element={<RoleRoute allowedRoles={['ADMIN']} />}>
             <Route path={ROUTES.admin} element={<AdminDashboardPage />} />

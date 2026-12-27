@@ -8,6 +8,6 @@ Existing administrative routes remain GET /api/v1/admin/users, GET /api/v1/admin
 
 Status changes retain the existing protection against modifying administrative accounts, which also prevents self-disable and last-administrator deactivation. Regular account disable increments authVersion and revokes old sessions. Existing access tokens fail live authorization, login is blocked and background audit/AI processing checks account status. Reports and websites are retained. Re-enabling does not revive revoked sessions.
 
-Frontend routes are /dashboard, /admin and /admin/users, protected by live session state and the existing RoleRoute. Audit report navigation uses /websites/{websiteId}/audits/{auditId}. No Add Website or Websites button is shown while website management is absent.
+Frontend routes include /dashboard, /websites, /websites/:websiteId, /websites/:websiteId/audits/:auditId, /admin and /admin/users. Navigation and resource access use existing live session and role guards.
 
-The existing Website model, safe request adapter, registration/lifecycle APIs and Website Details page remain missing. Their absence blocks real-site registration, score trends tied to website details, complete downgrade lifecycle reconciliation and registration-to-dashboard verification. Existing audit/history/AI components are reused; no duplicate website entity is created.
+Website registration, lifecycle and Details are integrated through the approved model and shared safe transport. Dashboard statistics come from persisted records. Downgrade reconciliation runs on billing, website/dashboard reads and due discovery; dispatch independently rechecks current eligibility.

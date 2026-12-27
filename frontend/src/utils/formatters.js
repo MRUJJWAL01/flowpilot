@@ -9,3 +9,10 @@ export function formatDate(value) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' }).format(date)
 }
+
+export function formatDateTime(value) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '-' : new Intl.DateTimeFormat(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+  }).format(date)
+}

@@ -38,6 +38,6 @@ Website strings remain untrusted data. System instructions separate them from an
 
 ## Verification boundary
 
-Provider tests use controlled responses. Live AI verification requires an eligible, genuinely saved completed audit and a working key. Website management and its Details page are still absent, so registration-to-dashboard verification is not currently possible.
+Provider tests use controlled responses. Live AI verification requires an eligible, genuinely saved completed audit and a working key. Website registration and Details are integrated. Current live-site and AI outcomes are recorded in CORE_VERIFICATION.md; a configured key does not establish a successful provider request.
 
 Sources: [OpenRouter free router](https://openrouter.ai/openrouter/free), [structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs), [provider routing](https://openrouter.ai/docs/guides/routing/provider-selection).

@@ -15,7 +15,7 @@
 | /403 | Access-denied page |
 | /404 and unmatched paths | Not-found page |
 
-Navigation contains Dashboard, Billing and Settings. No website, audit or administrative business page is exposed. The account summary uses actual name, email and account creation time; it makes no claim about unavailable business metrics.
+Navigation exposes Dashboard, Websites, Billing and Settings, with Admin and User management for administrators. Website Details reuses audit/history/AI modules and server-owned plan restrictions.
 
 ## Architecture
 
@@ -151,9 +151,8 @@ The dashboard reads current subscription entitlements rather than inventing coun
 
 ## Audit report panel
 
-features/audit contains validated read requests and a reusable AuditPanel for the existing Website Details page. It presents actual scores, HTTP/HTML metrics, issue severity filters, history pagination and individual reports. Missing/failed runs do not display invented scores. The panel is mounted in the protected Audit Report route. Website Details and website navigation remain unavailable until their existing implementation is supplied. See AUDITS.md for the pending integration boundary.
-AuditPanel now polls active reports every three seconds and stops at a terminal state or polling error. Pass the server-owned website object and current minAuditIntervalMinutes entitlement to enable manual controls. These enforce pending/paused/active/frequency states, preserve the request key on failure and show actual schedule/attempt data. Completion invalidates audit and website queries. The Website Details page remains absent; the separate Audit Report route reuses these components and returns the ownership integration error until the existing model is available.
+features/audit provides validated read/queue requests and AuditPanel mounted in Website Details and report routes. It displays real scores/metrics, severity filters, history, terminal failures and safe AI text.
 
 ## Dashboards and administration
 
-/dashboard reads owner-scoped real statistics, latest scores, current plan limits and entitled AI counts. Unknown website statistics stay unavailable. /admin and /admin/users require the existing ADMIN RoleRoute and server authorization. User management supports validated search/filter controls, details, pagination and confirmed pending-safe account status changes. Navigation is role-filtered and uses exact matching for the admin overview. /websites/:websiteId/audits/:auditId opens saved audit history and safely rendered AI suggestions; missing website ownership integration remains an explicit blocker.
+Dashboard reads owner-scoped persisted website/audit statistics, latest valid scores, plan limits and entitled AI counts. Admin routes retain role guards, safe account projection and confirmation flows. Website forms use RHF/Zod, preserve failed input and disable duplicate submissions.

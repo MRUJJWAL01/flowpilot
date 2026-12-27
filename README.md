@@ -4,7 +4,7 @@ FlowPilot is a SaaS product for website auditing, monitoring and AI-powered reco
 
 The backend includes validated configuration, health/readiness probes, persistent user/session models, password and token services, refresh rotation, session revocation, password recovery, profile management and administrator account management. Registration/login HTTP endpoints are enabled and tested against an isolated MongoDB database.
 
-The React application includes authentication, a responsive account dashboard, account settings and protected Billing. Core billing supports labelled local mock checkout, plan changes, immediate cancellation and server-side entitlements. The audit engine, AuditRun persistence, protected report-read endpoints and reusable report panel are implemented. Website management, the existing safe HTTP integration and Website Details mounting still require the website implementation the user is providing. External-site execution is not yet verified. The scheduler, MongoDB worker, manual queue endpoint and polling controls are implemented behind that integration boundary. OpenRouter AI suggestions and user/admin dashboards are implemented with isolated provider tests. Live website registration, transport integration, genuine AI verification and complete delivery remain blocked as recorded in docs/DELIVERY.md.
+The React application includes authentication, account settings, website management, audit reports/history, AI suggestions, billing and user/admin dashboards. Website registration validates public HTTP access and robots rules through a DNS-pinned safe transport. The MongoDB scheduler/worker executes initial and recurring audits outside HTTP handlers. Mock billing and Razorpay Test Mode retain their existing payment verification and webhook flows. See docs/CORE_VERIFICATION.md for the current feature review and actual verification boundaries.
 
 ## Architecture
 
@@ -25,7 +25,7 @@ flowpilot/
         users/
         admin/
         billing/          # checkout, receipts, subscriptions and entitlements
-        websites/         # reserved
+        websites/         # lifecycle, URL validation and pinned public HTTP
         audit/            # bounded crawler, HTML analysis, scoring, reports and run lifecycle
         ai/               # grounded suggestions, entitlement, persistence and retries
       providers/
@@ -121,7 +121,7 @@ Key backend settings:
 | LOG_LEVEL | info |
 | TEST_MONGODB_URI | Optional dedicated loopback database with a flowpilot_test_ name |
 
-Production requires HTTPS frontend origins and secure cookies; SameSite=None also requires HTTPS. Console reset-link output is rejected in production. Billing defaults to mock mode with no external account or API key. Stripe and OpenRouter settings remain optional and inactive. Body size, database timeouts, general rate limiting and shutdown deadlines remain configurable in .env.example.
+Production requires HTTPS frontend origins and secure cookies; SameSite=None also requires HTTPS. Console reset-link output is rejected in production. Billing defaults to mock mode with no external account or API key. Razorpay credentials are required only when BILLING_PROVIDER=razorpay; OpenRouter configuration remains optional for application startup. Body size, database timeouts, general rate limiting and shutdown deadlines remain configurable in .env.example.
 
 Frontend configuration defaults to VITE_API_BASE_URL=/api/v1 and VITE_API_TIMEOUT_MS=10000. Vite proxies /api to DEV_API_PROXY_TARGET=http://127.0.0.1:5000. Direct API configuration with VITE_API_BASE_URL=http://localhost:5000/api/v1 remains supported. VITE_ variables are public; never place server secrets there.
 
@@ -207,7 +207,7 @@ See [billing setup and API contracts](docs/BILLING.md). Configure BILLING_PROVID
 
 See [audit setup, contracts and integration status](docs/AUDITS.md).
 
-Outstanding capabilities include real Stripe billing, website/safe-transport and Website Details integration, persistent scheduling, AI recommendations, business dashboard metrics, administrative user-management screens, production email delivery and deployment/CI.
+Outstanding integration work includes the existing Website/safe HTTP module, Website Details, production email, genuine public-site/AI/payment verification and actual deployment. CI and deployment configuration are prepared locally.
 
 A sleeping or stopped backend cannot execute continuous background work. Persistent scheduling and recovery can resume missed work but cannot eliminate hosting downtime.
 
@@ -215,7 +215,7 @@ A sleeping or stopped backend cannot execute continuous background work. Persist
 
 Start the backend normally with npm.cmd start. The scheduler and worker start once after database/index initialization when SCHEDULER_ENABLED=true. JOB_MAX_ATTEMPTS=3, JOB_RETRY_DELAY_MS=30000 and JOB_CONCURRENCY=2 control execution. A persistent Node.js process and MongoDB replica set are required.
 
-Configure the existing Website and safe HTTP integration before enabling real execution. Missing integration is reported in server logs without disabling authentication or billing. Website creation, pause/resume and dashboard wiring remain pending that implementation. See [SCHEDULING.md](docs/SCHEDULING.md) for the contract, schema prerequisites and hosting limits.
+The built-in Website model and safe HTTP adapter are enabled by default. Leave AUDIT_INTEGRATION_MODULE empty unless overriding the integration deliberately. Open Websites to add a URL, select an allowed interval, pause/resume monitoring or open saved history. The first audit is due immediately and is discovered by the minute scheduler. See [WEBSITES.md](docs/WEBSITES.md) and [SCHEDULING.md](docs/SCHEDULING.md).
 
 ## AI, dashboards and delivery
 
@@ -226,3 +226,24 @@ The user dashboard shows owner-scoped audit activity and latest scores. Administ
 Use Node.js 24. From backend, npm.cmd run demo:seed creates dedicated accounts from DEMO_USER_* and optional DEMO_ADMIN_* variables; existing accounts are preserved. No fake reports or personal accounts are seeded.
 
 [Deployment instructions](docs/DEPLOYMENT.md), [readiness checklist](docs/DELIVERY.md), [verification evidence](docs/VERIFICATION.md) and [demonstration outline](docs/HANDOFF.md) describe actual results and remaining work. Vercel/Render configuration and GitHub Actions are local files only. No live URLs or remote CI success are claimed.
+
+## Razorpay Test Mode
+
+Keep BILLING_PROVIDER=mock for credential-free local billing, or select razorpay for recurring Test Mode subscriptions. Stripe was reserved configuration and has no active integration; its unused SDK has been removed. Legacy PAYMENT_PROVIDER/STRIPE_* environment entries do not select a provider.
+
+Create a Razorpay account, enable Test Mode, generate test API keys, create monthly INR Pro/Business plans and configure their IDs plus an independent webhook secret. Run npm.cmd run billing:plans from backend to validate the plans. The default trusted prices remain 100000 and 250000 paisa. Follow the complete [Razorpay setup and test guide](docs/RAZORPAY.md#test-setup) for Dashboard steps, environment variables, local HTTPS tunnelling, test cards, renewal failures, cancellation and plan changes. [Deployment instructions](docs/DEPLOYMENT.md) cover frontend/backend hosting.
+
+1. Create a Razorpay account and select Test Mode in the Dashboard.
+2. Generate a test API key pair under Account & Settings > API Keys; keep the secret in backend configuration.
+3. Create monthly INR subscription plans for Pro (100000 paisa) and Business (250000 paisa), matching the server prices.
+4. Set BILLING_PROVIDER=razorpay, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, RAZORPAY_PRO_PLAN_ID and RAZORPAY_BUSINESS_PLAN_ID. Keep RAZORPAY_SUBSCRIPTION_TOTAL_COUNT=12 and RAZORPAY_CURRENCY=INR. Run npm.cmd run billing:plans from backend.
+5. Configure the Test Mode webhook URL as your HTTPS backend origin plus /api/v1/billing/webhooks/razorpay. Select the subscription/payment events listed in the [setup guide](docs/RAZORPAY.md#test-setup) and use the same independent webhook signing secret.
+6. For local webhook delivery, expose port 5000 using a secure HTTPS tunnel. The guide documents zrok and current provider restrictions. Keep the tunnel process running during verification.
+7. Start backend and frontend with npm.cmd run dev in their respective directories, using Node.js 24 and a MongoDB replica set.
+8. Open Billing, select Pro or Business and complete official Checkout with the provider's [current subscription test instructions](https://razorpay.com/docs/payments/subscriptions/test/). Confirm access only after server verification.
+9. Exercise failed payment, dismissal, renewal, cancellation and both paid-plan changes using the Test Dashboard; follow the guide's provider-specific test scenarios.
+10. To deploy, follow [DEPLOYMENT.md](docs/DEPLOYMENT.md), configure backend-only secrets and the actual HTTPS webhook URL, then verify deployed-origin authentication. No deployment has been performed.
+11. For credential-free billing, set BILLING_PROVIDER=mock and restart. Resolve existing remote mandates before changing modes; mode changes do not cancel subscriptions.
+12. Run npm.cmd test and npm.cmd run lint in each application, then npm.cmd run build in frontend. Exact evidence and credential-dependent checks are in [Razorpay verification](docs/RAZORPAY_VERIFICATION.md).
+
+Paid access requires a matching captured current-period invoice. Callback execution or mandate authorization alone does not activate a plan. Razorpay cancellation preserves already-paid access until expiry; supported paid-plan updates take effect at cycle end. Unsupported methods use confirmed cancellation and a separately authorized replacement without intentionally overlapping paid cycles. See [billing state and recovery](docs/RAZORPAY.md#state-and-recovery).

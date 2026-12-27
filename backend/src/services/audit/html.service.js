@@ -62,6 +62,20 @@ export function analyzeHtmlPage(page) {
   result.record('JSON_LD_SYNTAX', 'BEST_PRACTICES', scripts.length ? metrics.invalidJsonLdCount === 0 : null,
     'JSON-LD syntax', metrics.invalidJsonLdCount + ' invalid blocks across ' + scripts.length + ' declarations',
     'Correct invalid JSON-LD syntax and verify the intended schema types.', 'LOW')
+  const content = $('body').clone()
+  content.find('script,style,noscript,template').remove()
+  const words = cleanText(content.text(), 100000).split(/\s+/).filter(Boolean).length
+  result.record('CONTENT_TEXT', 'SEO', words > 0, 'Detectable page text', words + ' words in parsed body text',
+    'Provide meaningful public text content; JavaScript-rendered content is not measured.', 'LOW')
+  const emptyAlt = $('img[alt]').filter((_, node) => !cleanText($(node).attr('alt'))).length
+  result.record('EMPTY_IMAGE_ALT_REVIEW', 'ACCESSIBILITY', null, 'Empty alternative text review',
+    emptyAlt + ' images have empty alt attributes; decorative intent requires manual review.', 'Review whether empty alt attributes correctly identify decorative images.', 'LOW')
+  const unnamedButtons = $('button').filter((_, node) => !cleanText($(node).text()) && !cleanText($(node).attr('aria-label')) &&
+    !cleanText($(node).attr('title')) && !cleanText($(node).attr('aria-labelledby')) && !$(node).find('img[alt]').toArray().some((image) => cleanText($(image).attr('alt')))).length
+  result.record('BUTTON_NAME', 'ACCESSIBILITY', unnamedButtons === 0, 'Detectable button names', unnamedButtons + ' buttons lack a detectable name',
+    'Give buttons meaningful text or an accessible name.')
+  result.record('SCHEMA_MARKUP', 'BEST_PRACTICES', metrics.schemaMarkupCount > 0, 'Structured data presence', metrics.schemaMarkupCount + ' schema declarations',
+    'Consider appropriate structured data when it represents actual page content.', 'LOW')
   let base = page.url
   try {
     const candidate = new URL($('base[href]').first().attr('href'), page.url)

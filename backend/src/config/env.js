@@ -62,14 +62,14 @@ export const envSchema = z.object({
   ADMIN_EMAIL: z.string().optional(),
   ADMIN_PASSWORD: z.string().optional(),
   TEST_MONGODB_URI: z.string().optional(),
-  BILLING_PROVIDER: z.enum(['mock']).default('mock'),
+  BILLING_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
   MOCK_PRO_PRICE_PAISA: integer(100000, 1, Number.MAX_SAFE_INTEGER),
   MOCK_BUSINESS_PRICE_PAISA: integer(250000, 1, Number.MAX_SAFE_INTEGER),
-  PAYMENT_PROVIDER: z.enum(['stripe']).default('stripe'),
-  STRIPE_SECRET_KEY: z.string().optional(),
-  STRIPE_WEBHOOK_SECRET: z.string().optional(),
-  STRIPE_PRO_PRICE_ID: z.string().optional(),
-  STRIPE_BUSINESS_PRICE_ID: z.string().optional(),
+  PAYMENT_PROVIDER: z.enum(['stripe', 'mock', 'razorpay']).optional(),
+  RAZORPAY_KEY_ID: z.string().trim().optional(), RAZORPAY_KEY_SECRET: z.string().trim().optional(),
+  RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional(),
+  RAZORPAY_PRO_PLAN_ID: z.string().trim().optional(), RAZORPAY_BUSINESS_PLAN_ID: z.string().trim().optional(),
+  RAZORPAY_SUBSCRIPTION_TOTAL_COUNT: integer(12, 1, 100), RAZORPAY_CURRENCY: z.literal('INR').default('INR'),
   AI_PROVIDER: z.enum(['openrouter']).default('openrouter'),
   OPENROUTER_API_KEY: z.string().optional(),
   AI_API_KEY: z.string().optional(),
@@ -97,6 +97,16 @@ export const envSchema = z.object({
   DB_CONNECT_TIMEOUT_MS: integer(10000, 100, 60000),
   SHUTDOWN_TIMEOUT_MS: integer(10000, 1000, 60000),
 }).superRefine((value, ctx) => {
+  if (value.BILLING_PROVIDER === 'razorpay') {
+    for (const field of ['RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']) {
+      if (!value[field]) ctx.addIssue({ code: 'custom', path: [field], message: 'Required for Razorpay billing' })
+    }
+    if (!/^rzp_test_[A-Za-z0-9]+$/.test(value.RAZORPAY_KEY_ID || '')) ctx.addIssue({ code: 'custom', path: ['RAZORPAY_KEY_ID'], message: 'Use a Razorpay test key' })
+    for (const field of ['RAZORPAY_PRO_PLAN_ID', 'RAZORPAY_BUSINESS_PLAN_ID']) {
+      if (!/^plan_[A-Za-z0-9]+$/.test(value[field] || '')) ctx.addIssue({ code: 'custom', path: [field], message: 'Configure a test plan' })
+    }
+    if (value.RAZORPAY_PRO_PLAN_ID === value.RAZORPAY_BUSINESS_PLAN_ID) ctx.addIssue({ code: 'custom', path: ['RAZORPAY_BUSINESS_PLAN_ID'], message: 'Plans must differ' })
+  }
   const problem = (field) => ctx.addIssue({ code: 'custom', path: [field], message: 'Invalid authentication configuration' })
   for (const field of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET']) {
     if ((value.NODE_ENV !== 'test' || value[field]) && Buffer.byteLength(value[field] || '', 'utf8') < 32) problem(field)
@@ -143,9 +153,9 @@ export function parseEnv(source) {
     admin: { name: value.ADMIN_NAME, email: value.ADMIN_EMAIL, password: value.ADMIN_PASSWORD },
     testMongoUri: value.TEST_MONGODB_URI,
     billing: { provider: value.BILLING_PROVIDER, proAmountPaisa: value.MOCK_PRO_PRICE_PAISA, businessAmountPaisa: value.MOCK_BUSINESS_PRICE_PAISA },
-    payment: { provider: value.PAYMENT_PROVIDER, secretKey: value.STRIPE_SECRET_KEY,
-      webhookSecret: value.STRIPE_WEBHOOK_SECRET, proPriceId: value.STRIPE_PRO_PRICE_ID,
-      businessPriceId: value.STRIPE_BUSINESS_PRICE_ID },
+    razorpay: { keyId: value.RAZORPAY_KEY_ID, keySecret: value.RAZORPAY_KEY_SECRET, webhookSecret: value.RAZORPAY_WEBHOOK_SECRET,
+      plans: { PRO: value.RAZORPAY_PRO_PLAN_ID, BUSINESS: value.RAZORPAY_BUSINESS_PLAN_ID },
+      totalCount: value.RAZORPAY_SUBSCRIPTION_TOTAL_COUNT, currency: value.RAZORPAY_CURRENCY },
     ai: { provider: value.AI_PROVIDER, apiKey: value.AI_API_KEY?.trim() || value.OPENROUTER_API_KEY?.trim(),
       model: value.AI_MODEL || value.OPENROUTER_MODEL, timeoutMs: value.AI_TIMEOUT_MS, maxRetries: value.AI_MAX_RETRIES },
     emailProvider: value.EMAIL_PROVIDER,

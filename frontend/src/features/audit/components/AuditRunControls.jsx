@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { auditApi } from '../audit.api.js'
 import { logs } from '../../../utils/logs.js'
-import { formatDate } from '../../../utils/formatters.js'
+import { formatDateTime as formatDate } from '../../../utils/formatters.js'
 import Button from '../../../components/ui/Button.jsx'
 import Alert from '../../../components/ui/Alert.jsx'
 
@@ -12,7 +12,7 @@ function auditEligibilityTime(website, latest, minimumMinutes) {
     .map((value) => new Date(value).getTime()).filter(Number.isFinite)
   return times.length ? Math.max(...times) + interval : 0
 }
-export default function AuditRunControls({ websiteId, website, minAuditIntervalMinutes, latest, onQueued }) {
+export default function AuditRunControls({ websiteId, website, minAuditIntervalMinutes, latest, onQueued, compact = false }) {
   const key = useRef(null)
   const pending = useRef(false)
   const [now, setNow] = useState(Date.now)
@@ -47,13 +47,13 @@ export default function AuditRunControls({ websiteId, website, minAuditIntervalM
   }
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="space-y-1 text-sm text-muted">
+      {!compact && <div className="space-y-1 text-sm text-muted">
         {website.nextAuditAt && <p>Next scheduled: {formatDate(website.nextAuditAt)}</p>}
         {website.lastAuditAt && <p>Last successful: {formatDate(website.lastAuditAt)}</p>}
         {eligibleAt > now && <p>Next available: {formatDate(new Date(eligibleAt).toISOString())}</p>}
         {website.status === 'PAUSED' && <p>Resume this website to run audits.</p>}
-      </div>
-      <Button loading={mutation.isPending} disabled={Boolean(disabled)} onClick={() => { void run() }}>Run Audit</Button>
+      </div>}
+      <Button size={compact ? 'small' : undefined} loading={mutation.isPending} disabled={Boolean(disabled)} onClick={() => { void run() }}>Run Audit</Button>
     </div>
     {mutation.isError && <Alert>{mutation.error.message}</Alert>}
   </div>

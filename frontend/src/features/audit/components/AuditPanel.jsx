@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { auditApi } from '../audit.api.js'
-import { formatDate } from '../../../utils/formatters.js'
+import { formatDateTime as formatDate } from '../../../utils/formatters.js'
 import Button from '../../../components/ui/Button.jsx'
 import Alert from '../../../components/ui/Alert.jsx'
 import LoadingSpinner from '../../../components/ui/LoadingSpinner.jsx'
@@ -39,7 +39,7 @@ export function AuditReport({ audit }) {
         </dl>
       </div>
       <p className="text-sm text-muted">{audit.report?.totalPages ?? audit.crawledPages.length} pages crawled. HTTP and HTML indicators; Core Web Vitals are not measured.</p>
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="relative overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[600px] text-left text-sm">
           <caption className="sr-only">Crawled page metrics</caption>
           <thead className="bg-canvas text-muted"><tr>{['Page', 'HTTP', 'Response time', 'HTML size', 'HTTPS'].map((label) => <th key={label} scope="col" className="px-4 py-3 font-medium">{label}</th>)}</tr></thead>
@@ -82,8 +82,13 @@ export default function AuditPanel({ websiteId, website, minAuditIntervalMinutes
   const [selected, setSelected] = useState(initialAuditId)
   const key = ['audits', user.id, websiteId]
   const history = useQuery({ queryKey: [...key, 'history', page], queryFn: ({ signal }) => auditApi.history(websiteId, page, signal) })
-  const latest = useQuery({ queryKey: [...key, 'latest'], queryFn: ({ signal }) => auditApi.latest(websiteId, signal), refetchInterval: poll })
+  const latest = useQuery({ queryKey: [...key, 'latest'], queryFn: ({ signal }) => auditApi.latest(websiteId, signal), refetchInterval: (query) => poll(query) || (!query.state.error && website?.status === 'ACTIVE' && !query.state.data && website.nextAuditAt && new Date(website.nextAuditAt).getTime() <= Date.now() ? 3000 : false) })
   const detail = useQuery({ queryKey: [...key, selected], enabled: Boolean(selected), queryFn: ({ signal }) => auditApi.details(websiteId, selected, signal), refetchInterval: poll })
+  useEffect(() => {
+    if (website?.lastAuditAt || website?.nextAuditAt) {
+      void queryClient.invalidateQueries({ queryKey: ['audits', user.id, websiteId] })
+    }
+  }, [website?.lastAuditAt, website?.nextAuditAt, queryClient, user.id, websiteId])
   useEffect(() => {
     const current = latest.data
     if (current && !active(current) && (active(previous.current) ||
@@ -97,21 +102,28 @@ export default function AuditPanel({ websiteId, website, minAuditIntervalMinutes
   if (history.isPending || latest.isPending) return <LoadingSpinner label="Loading audits" />
   if (history.isError || latest.isError) return <ErrorState title="Unable to load audits" message={(history.error || latest.error).message}
     retrying={history.isFetching || latest.isFetching} onRetry={() => { void history.refetch(); void latest.refetch() }} />
+  const trend = history.data.audits.filter((audit) => audit.status === 'COMPLETED' && Number.isFinite(audit.overallScore)).slice().reverse()
   return <div className="space-y-6">
     {website && Number.isSafeInteger(minAuditIntervalMinutes) && minAuditIntervalMinutes > 0 &&
       <AuditRunControls key={websiteId} websiteId={websiteId} website={website} minAuditIntervalMinutes={minAuditIntervalMinutes}
         latest={latest.data} onQueued={() => queryClient.invalidateQueries({ queryKey: key })} />}
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold">Audits</h2>
       <Button variant="outline" loading={history.isFetching || latest.isFetching} onClick={() => { void history.refetch(); void latest.refetch(); if (selected) void detail.refetch() }}>Refresh</Button></div>
+    {!latest.data && website?.status === 'ACTIVE' && <p role="status" className="text-sm text-muted">Initial audit scheduled.</p>}
     {selected && <Button variant="ghost" onClick={() => setSelected(null)}>View latest</Button>}
     {selected && detail.isPending ? <LoadingSpinner label="Loading report" /> : selected && detail.isError
       ? <ErrorState title="Unable to load report" message={detail.error.message} onRetry={() => detail.refetch()} retrying={detail.isFetching} />
       : <AuditReport key={selected || 'latest'} audit={selected ? detail.data : latest.data} />}
     {(selected ? detail.data : latest.data)?.status === 'COMPLETED' && <AISuggestions
       key={selected || latest.data.id} websiteId={websiteId} auditId={selected || latest.data.id} />}
+    {trend.length >= 2 && <figure className="space-y-2"><figcaption className="text-sm font-semibold">Recent score trend</figcaption>
+      <svg viewBox="0 0 600 120" role="img" aria-label={trend.map((audit) => formatDate(audit.createdAt) + ': ' + audit.overallScore).join('; ')} className="h-32 w-full text-primary">
+        <line x1="10" y1="110" x2="590" y2="110" stroke="currentColor" opacity="0.2" />
+        <polyline fill="none" stroke="currentColor" strokeWidth="2" points={trend.map((audit, index) => (10 + index * 580 / (trend.length - 1)) + ',' + (110 - audit.overallScore)).join(' ')} />
+      </svg><p className="text-xs text-muted">Completed audits on this history page, oldest to newest. Scores range from 0 to 100.</p></figure>}
     {history.data.audits.length > 0 && <section aria-label="Audit history" className="space-y-3">
       <h3 className="text-sm font-semibold">History</h3>
-      <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[480px] text-left text-sm">
+      <div className="relative overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[480px] text-left text-sm">
         <caption className="sr-only">Audit history</caption>
         <thead className="bg-canvas text-muted"><tr>{['Date', 'Status', 'Score', ''].map((label) => <th scope="col" key={label} className="px-4 py-3 font-medium">{label || <span className="sr-only">Actions</span>}</th>)}</tr></thead>
         <tbody className="divide-y divide-border">{history.data.audits.map((audit) => <tr key={audit.id}>

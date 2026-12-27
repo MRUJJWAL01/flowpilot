@@ -8,7 +8,7 @@ export const loggerOptions = {
     paths: ['executionToken', '*.executionToken', 'passwordHash', 'passwordReset', 'currentTokenHash', 'token', 'tokenHash', 'currentPassword', 'newPassword', 'accessSecret', 'refreshSecret', 'admin',
       '*.passwordHash', '*.passwordReset', '*.currentTokenHash', '*.token', '*.tokenHash', '*.currentPassword', '*.newPassword', '*.accessSecret', '*.refreshSecret',
       'password', 'authorization', 'accessToken', 'refreshToken', 'cookie', 'cookies',
-      'apiKey', 'secret', 'secretKey', 'webhookSecret', 'mongoUri', 'jwt', 'payment', 'ai',
+      'razorpay', 'keySecret', '*.keySecret', 'apiKey', 'secret', 'secretKey', 'webhookSecret', 'mongoUri', 'jwt', 'payment', 'ai',
       '*.password', '*.authorization', '*.accessToken', '*.refreshToken', '*.cookie', '*.cookies',
       '*.apiKey', '*.secret', '*.secretKey', '*.webhookSecret', '*.mongoUri',
       'req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]',
@@ -24,7 +24,23 @@ export const logs = pino({
   } : {}),
 })
 
+const connectionErrorHints = Object.freeze({
+  ECONNREFUSED: 'Connection refused. For querySrv/queryTxt, check the system DNS resolver.',
+  ENOTFOUND: 'Hostname lookup failed. Check the configured hostname and DNS resolver.',
+  EAI_AGAIN: 'DNS lookup temporarily unavailable.',
+  ETIMEDOUT: 'Connection timed out. Check network access and firewall rules.',
+  ECONNRESET: 'Connection reset by the remote server or network.',
+  ENODATA: 'DNS lookup returned no matching records.',
+  ESERVFAIL: 'DNS resolver could not complete the lookup.',
+  EREFUSED: 'DNS resolver refused the lookup.',
+})
+
 // Driver messages and stacks can contain credentials, including multiline error messages.
 export function logFailure(message, error, logger = logs) {
-  logger.error({ errorType: error?.name || 'Error' }, message)
+  const code = Object.hasOwn(connectionErrorHints, error?.code) ? error.code : undefined
+  const operation = ['querySrv', 'queryTxt', 'getaddrinfo', 'connect'].includes(error?.syscall) ? error.syscall : undefined
+  logger.error({ errorType: error?.name || 'Error',
+    ...(code ? { code, hint: connectionErrorHints[code] } : {}),
+    ...(operation ? { operation } : {}),
+  }, message)
 }

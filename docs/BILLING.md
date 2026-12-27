@@ -31,7 +31,7 @@ MOCK_PRO_PRICE_PAISA=100000
 MOCK_BUSINESS_PRICE_PAISA=250000
 ```
 
-These defaults are mock pricing, not published commercial prices. Existing STRIPE_* settings remain inactive; no key is needed or consumed by this implementation. Real Stripe checkout, signed raw-body webhooks, recurring invoices and customer portals are outside the core implementation.
+These defaults are mock pricing, not published commercial prices. Mock mode needs no external key. Razorpay is the supported external test subscription provider; setup, signed webhooks, invoice verification and recovery are described in RAZORPAY.md. Stripe configuration is ignored and its unused SDK is removed.
 
 For local MongoDB, initialize a dedicated replica set using MongoDB's supported deployment procedure and set MONGODB_URI to its URI with replicaSet configured. Do not run tests against that application database. Automated integration tests create their own disposable replica set.
 
@@ -41,7 +41,7 @@ A newly registered or existing account without a subscription receives Free thro
 
 A successful mock checkout starts one calendar month of access. There is no automatic renewal, proration or real charge. Upgrades/downgrades take effect immediately after confirmed server-side completion. Cancellation returns to Free immediately and preserves records. Expired, pending or past-due paid access resolves to Free.
 
-Future website creation must enforce its limit atomically with creation, using a trusted database count. A separate count followed by insertion is insufficient. Downgrades must preserve records/history, keep the oldest allowed websites active, pause others with SUBSCRIPTION_LIMIT, raise incompatible audit intervals and apply the current AI/queue policy to subsequent jobs. Website/scheduler/AI modules do not exist, so reconciliation is a documented integration requirement, not an implemented background job.
+Future website creation must enforce its limit atomically with creation, using a trusted database count. A separate count followed by insertion is insufficient. Downgrades must preserve records/history, keep the oldest allowed websites active, pause excess records, raise incompatible audit intervals and apply the current AI/queue policy to subsequent jobs. The audit scheduler and AI already enforce current entitlements. Capacity reconciliation now reuses audit policy; the actual Website model/lifecycle module is still absent, so real website persistence integration remains unverified.
 
 ## Manual use
 

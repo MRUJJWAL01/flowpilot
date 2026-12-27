@@ -135,3 +135,10 @@ Root README.md, DECISIONS.md, SECURITY.md, docs/AUTHENTICATION.md, docs/VERIFICA
 - backend/scripts/seedDemo.js and scripts/qa/adminChecks.js: explicit dedicated-account seed and isolated real-browser administration verification.
 - .github/workflows/ci.yml, .node-version, frontend/vercel.json and render.yaml: local CI/deployment configuration; no remote deployment performed.
 - docs/AI.md, AI_SCHEMA_PLAN.md, DASHBOARD.md, DEPLOYMENT.md, DELIVERY.md and HANDOFF.md: contracts, approval, operations and remaining blockers.
+
+Razorpay billing: providers/payment/razorpay.provider.js, services/billing/razorpayBilling.service.js, razorpayCommand.service.js, websiteEntitlements.service.js, scripts/validateBillingPlans.js, frontend billing/razorpayCheckout.js and components/BillingHistory.jsx. Contracts/setup: RAZORPAY.md and RAZORPAY_SCHEMA_PLAN.md. Tests: razorpay.test.js, razorpayProvider.test.js, razorpay.test.jsx and razorpayCheckout.test.js.
+
+- docs/RAZORPAY_VERIFICATION.md: billing implementation, verification evidence and remaining manual checks.
+
+
+Website integration: backend/src/models/Website.js; backend/src/services/websites/{website.service.js,safeHttp.service.js,auditIntegration.js}; backend/src/controllers/website.controller.js; backend/src/routes/website.routes.js; backend/src/validators/website.validator.js. Frontend features/websites contains validated requests, forms/actions, listing and Details. Focused tests are backend/tests/{websites,safeHttp}.test.js and frontend/src/tests/websites.test.jsx. The real-site Chrome flow is backend/scripts/qa/websiteChecks.js via verifyFrontend.js --websites-only. Contract, schema approval and verification are in docs/{WEBSITES,WEBSITE_SCHEMA_PLAN,CORE_VERIFICATION}.md.

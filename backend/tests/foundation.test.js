@@ -114,9 +114,10 @@ describe('security and validation foundation', () => {
 })
 
 describe('environment configuration', () => {
-  it('allows empty future integration credentials', () => {
+  it('allows mock billing without external credentials', () => {
     const value = parseEnv({ STRIPE_SECRET_KEY: '', OPENROUTER_API_KEY: '' })
-    expect(value.payment.secretKey).toBe('')
+    expect(value.billing.provider).toBe('mock')
+    expect(value.razorpay.keySecret).toBeUndefined()
     expect(value.ai.apiKey).toBe('')
     expect(value.port).toBe(5000)
   })

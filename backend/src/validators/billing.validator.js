@@ -13,3 +13,10 @@ export function requireBillingKey(req, res, next) {
   req.billingKey = result.data
   next()
 }
+
+export const verifyCheckoutSchema = z.strictObject({ checkoutId: z.string().regex(/^[a-fA-F0-9]{24}$/),
+  razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]{1,100}$/),
+  razorpay_subscription_id: z.string().regex(/^sub_[A-Za-z0-9]{1,100}$/),
+  razorpay_signature: z.string().regex(/^[a-fA-F0-9]{64}$/) })
+export const billingHistoryQuery = z.strictObject({ page: z.coerce.number().int().min(1).max(1000000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20) })

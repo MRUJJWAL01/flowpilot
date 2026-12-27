@@ -22,7 +22,7 @@ const messages = {
   AUTH_SUPERSEDED: 'Your session changed. Please try again.',
   BILLING_REQUIRES_REPLICA_SET: 'Billing needs a database configuration update. Contact the administrator.',
   BILLING_UNAVAILABLE: 'Billing is unavailable. Please retry this action.',
-  IDEMPOTENCY_CONFLICT: 'This request key was already used. Close checkout and try again.',
+  IDEMPOTENCY_CONFLICT: 'This request key was already used with different details. Start a new request.',
   STALE_CHECKOUT: 'Your subscription changed. Select the plan again.',
   CHECKOUT_EXPIRED: 'This checkout expired. Select the plan again.',
   CHECKOUT_ALREADY_COMPLETED: 'This checkout has already finished. Your current plan has been refreshed.',
