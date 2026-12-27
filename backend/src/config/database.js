@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import dns from 'node:dns'
 import { env } from './env.js'
 import { logs, logFailure } from './logger.js'
 
@@ -18,6 +19,10 @@ export async function connectDatabase() {
   }
   if (isDatabaseReady()) return mongoose.connection
   if (!connectionPromise) {
+    if (env.dnsServers.length) {
+      dns.setServers(env.dnsServers)
+      logs.info({ serverCount: env.dnsServers.length }, 'Configured process DNS servers applied')
+    }
     logs.info('Connecting to MongoDB')
     connectionPromise = mongoose.connect(env.mongoUri, { ...env.database, maxPoolSize: 10, autoIndex: env.nodeEnv !== 'production' })
       .then(() => mongoose.connection)

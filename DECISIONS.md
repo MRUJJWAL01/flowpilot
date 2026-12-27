@@ -1,6 +1,6 @@
 # Architecture decisions
 
-Last reviewed: 2026-12-26.
+Last reviewed: 2026-12-27.
 
 ## Independent JavaScript applications
 
@@ -84,9 +84,9 @@ General and endpoint/account-specific rate limits are process-local and configur
 
 Vitest/Supertest tests use actual disposable MongoDB for indexes, refresh/reset races, account status, admin behavior and entry points. Test URIs are restricted to named loopback test databases; production URIs are never used. MongoDB 7.0.14 is pinned for compatibility with this Windows environment after the package's default binary failed to start.
 
-Agenda/MongoDB persistence remains planned, reusing the existing datastore without adding Redis solely for background work. No recurring-payment jobs, real charges, external website audits or AI calls run. Plan constants remain immutable backend policy; mock pricing is configured separately in integer paisa.
+A centralized node-cron scheduler and MongoDB AuditRun records provide the working durable queue. The previously installed Agenda packages remain unused; no framework migration or Redis was introduced. Real public-site audits run through the safe HTTP adapter. OpenRouter calls are attempted only for eligible accounts; provider availability remains an external dependency. Mock billing never moves money. Plan constants remain immutable backend policy and prices use integer paisa.
 
-Real email delivery, business modules, deployment/CI and broader production infrastructure verification remain outstanding. A stopped/sleeping backend cannot perform continuous scheduled work.
+Real email delivery, hosted deployment, remote CI and broader production infrastructure verification remain outstanding. A stopped/sleeping backend cannot perform continuous scheduled work.
 
 ## Frontend session ownership and requests
 
@@ -132,7 +132,7 @@ Cheerio reuses the existing HTML parser dependency without a browser engine, scr
 
 At most six HTML page attempts are made, with at most two concurrent page requests, five redirects per resource, bounded body sizes and a 120-second run budget. Crawl links stay within the resolved homepage origin. robots.txt is checked before fetching page/redirect targets; restricted or unreadable policies fail conservatively. Crawl-delay is observed, obvious action/session links and nofollow links are excluded, and individual internal-page failures remain visible without discarding a successful homepage audit.
 
-Scoring version html-v1 uses equal-weight measured checks within each category, then SEO 35%, performance 30%, accessibility 20% and best practices 15%. Unmeasured checks are excluded from the category denominator and reported separately; a category with none scores zero. Overall scores are rounded and clamped. Title/description lengths, HTML size, response time, redirect chains and heading recommendations are documented heuristics. Metrics do not establish search rankings, Core Web Vitals or WCAG compliance. PageSpeed is not integrated and requires no key.
+Current scoring version html-v2, and historical html-v1, use equal-weight measured checks within each category, then SEO 35%, performance 30%, accessibility 20% and best practices 15%. Unmeasured checks are excluded from the category denominator and reported separately; a category with none scores zero. Overall scores are rounded and clamped. Title/description lengths, HTML size, response time, redirect chains and heading recommendations are documented heuristics. Metrics do not establish search rankings, Core Web Vitals or WCAG compliance. These HTML scores remain independent of the separately stored Lighthouse and CrUX measurements described below.
 
 AuditRun uses approved typed fields/subdocuments and stores no raw HTML or JSON/Mixed blob. User-scoped unique run keys make retries durable. Atomic claims use private execution tokens and expiring leases, with bounded retry counts. Stale executors cannot overwrite a newer claim. Final report and Website.lastAuditAt persistence use one short transaction outside crawling.
 
@@ -156,7 +156,7 @@ The approved typed AuditRun.ai subdocument separates AI state from the completed
 
 The shared worker bounds combined audit/AI concurrency and retains current Business priority. Completed paid reports missing AI state can be recovered in bounded polling. Missing credentials produce a configuration error without preventing application startup.
 
-Dashboards aggregate real owner-scoped audits, latest completed website scores and current plan limits. Missing website counts/schedules are null rather than fabricated zero values. Admin plan filtering uses effective subscription state and explicitly projected public account fields. Existing policy disallows changing administrative accounts, protecting self-access and the last administrator. No unrestricted role editor is introduced.
+Dashboards aggregate real owner-scoped audits, latest completed website scores and current plan limits. Website counts come from the actual Website collection; absent schedule timestamps are null. Admin plan filtering uses effective subscription state and explicitly projected public account fields. Existing policy disallows changing administrative accounts, protecting self-access and the last administrator. No unrestricted role editor is introduced.
 
 At 10,000 users, bounded single-process crawl concurrency and repeated due/AI discovery are likely bottlenecks before any scaling guarantee can be made. Large report aggregations and global subscription-priority scans also need measurement, indexed cursors and fair queue selection. A dedicated worker deployment, bounded report retention and shared request quotas would require load evidence and business decisions. Render Free sleep prevents continuous execution; the prepared configuration is for demonstrations, not a 24/7 production guarantee.
 
@@ -181,3 +181,47 @@ Safe requests validate every DNS answer and connect through a pinned lookup call
 Scoring html-v2 preserves the four established categories and weights rather than invalidating historical score contracts. Technical findings remain in best practices and content findings in SEO. Added content/button/structured-data checks and sample-coverage findings use the existing typed check schema. Empty alt text is flagged for manual review rather than called a definite violation. Older html-v1 reports retain their saved version and scores. Different versions should be interpreted accordingly in the history trend.
 
 Three key trade-offs are native pinned HTTP instead of browser rendering (bounded resources, no rendered metrics), owner serialization through an existing timestamp instead of a new lock model (simple atomic capacity with one extra owner write), and retaining existing score categories instead of changing response/model contracts (compatible history, explicit grouping of technical/content checks). Global owner scans, report aggregation and single-process crawl throughput remain likely first bottlenecks at 10,000 users; no load capacity is claimed.
+
+## Parser and job failure isolation
+
+A failure to save an ineligible job's terminal state previously ended the current worker loop and could leave unrelated jobs unprocessed. Each job dispatch now has its own error boundary; a regression with concurrency one verifies that the next queued audit still completes. Atomic leases and the shared concurrency budget are unchanged.
+
+Cheerio's current dependency tree has published parser advisories and no compatible fixed release. A forced downgrade or incompatible domutils override would change HTML behavior. Network and body limits alone cannot interrupt synchronous CPU work, so parsing runs in a disposable Node worker. Each page receives at most five seconds, 64 MiB of V8 old generation, 16 MiB of young generation and a 4 MiB stack. The parent awaits termination before releasing that page slot. Abort signals terminate parsing during shutdown. This adds worker startup cost and can reject unusually complex pages; it preserves existing findings, scoring and report contracts. These are resource mitigations, not a claim that the upstream advisories are patched or that resident memory equals the V8 limits.
+
+The earlier worker/parser review added no persistence fields or dependencies. The subsequent approved performance integration adds the optional typed AuditRun.performance fields and indexes described below; existing HTTP/HTML observations and historical scores are preserved.
+
+
+## PageSpeed and real-user performance
+
+Official PageSpeed v5 runs against the registered homepage for mobile and desktop after the HTML report commits. AuditRun.performance is an optional, approved typed subdocument with two additive indexes; no collection, raw Google JSON or backfill of historical audits is introduced. Existing report reads gain an optional performance property; no new endpoint is required. Google calls and inference remain outside database transactions and HTTP handlers.
+
+The three main trade-offs are independent durable phases instead of repeating crawls on provider errors; a bounded per-process Google queue instead of new distributed infrastructure; and explicit unavailable/partial measurements instead of fabricated values or changing historical health scores. These keep the integration maintainable while preserving honest provider and hosting limitations.
+
+FlowPilot health remains html-v2: SEO 35%, HTTP/HTML performance 30%, accessibility 20%, best practices 15%. Technical checks remain in best practices and content checks in SEO. Lighthouse categories are separate 0-100 values, with no duplicated health penalties. A missing Google value is omitted, never converted to zero or a passing check. Existing HTML scoring still applies when Google is disabled or unavailable; there is no composite Google/HTML score.
+
+LCP, FCP, Speed Index, TBT and available server-response TTFB retain milliseconds; CLS is unitless. TBT is a lab metric and never substitutes for INP. CrUX provides real-user p75 LCP/INP/CLS for the stated device and page/origin scope. PSI CLS field percentiles are divided by 100; direct CrUX decimals are retained. Good thresholds are LCP <=2500 ms, INP <=200 ms and CLS <=0.1; needs-improvement upper bounds are 4000 ms, 500 ms and 0.25. Assessment needs LCP and CLS; under Google's documented rule, missing INP does not prevent assessment when those two exist. If either is absent, assessment is insufficient. Collection dates are saved only when supplied. PSI field data is used first; optional direct CrUX fills unavailable/partial scopes because Google plans to remove PSI field data.
+
+Performance work shares existing JOB_CONCURRENCY and current Business priority. Atomic claim and unexpired-token predicates fence old workers; the lease is twice the configured PageSpeed timeout plus 60 seconds, covering two device requests and bounded CrUX calls. Mobile/desktop results are saved independently. Three attempts maximum use 30-second exponential backoff and Retry-After up to 24 hours. Retries reuse the same AuditRun and retry failed devices/scopes. Provider acceptance followed by a crash may repeat an external request, but cannot create a second report. Disabled/deleted/paused accounts or websites, capacity restrictions and changed URLs are rechecked before calls and writes.
+
+A one-hour cache is scoped to the same owner, website and exact requested URL. Reuse preserves original measurement/fetch timestamps and source AuditRun; a new wrapper never renews freshness. Complete and partial records preserve available data. Missing CrUX traffic is not retryable and is shown as insufficient data. A provider failure never changes the basic COMPLETED audit. AI waits for terminal performance state and consumes only bounded, sanitized structured measurements and grounded findings; existing completed AI results are not regenerated.
+
+One in-process Google request runs at a time with at least one second between starts; 429 applies a service-specific cooldown of at least 30 seconds. There is no claim of a guaranteed free quota. At 10,000 users, slow external analysis and aggregate Google quota are likely to bottleneck before indexed report reads. Multiple processes share MongoDB claims but multiply outbound concurrency; use a centralized quota policy before scaling replicas. Persistent worker hosting remains necessary; sleeping and serverless HTTP deployments cannot ensure continuous execution.
+
+References: [PageSpeed v5 contract](https://developers.google.com/speed/docs/insights/rest/v5/pagespeedapi/runpagespeed), [PSI assessment rules](https://developers.google.com/speed/docs/insights/v5/about), [CrUX API](https://developer.chrome.com/docs/crux/api).
+
+
+## Severity and historical comparisons
+
+Existing HIGH/MEDIUM/LOW issue severity and grounded AI priority are retained; no schema or API change was needed. Report presentation sorts saved issues by severity without mutating them. PageSpeed diagnostics are medium priority, while observed poor CrUX metrics map to high and needs-improvement to medium. This is a review priority, not a claim of a security vulnerability.
+
+The existing overall trend previously joined every completed score on a history page, including different scoring versions. Comparison now loads at most the page's 20 completed reports through existing owner-protected detail reads, only when expanded. It reuses React Query caches and the existing SVG chart; no chart library or duplicate endpoint. Health compares the same URL and scoring version; Lighthouse compares the same registered URL, strategy and exact Lighthouse version. Field comparisons require the same source, page/origin URL and scope, metric, p75 and units. Measurement/fetch times and available collection windows remain visible; overlapping rolling CrUX windows are disclosed. Reused observations are labelled instead of presented as new improvement. Failed/missing data and one-report histories produce no fabricated trend.
+
+
+## Explicit DNS configuration
+
+DNS_SERVERS optionally selects comma-separated DNS IP addresses before MongoDB initialization. The default leaves system DNS unchanged. The local Atlas SRV resolver refused queries while explicit public resolvers succeeded, so the local ignored .env opts in; application code has no hardcoded fallback. This applies to Node DNS resolution in that backend process, including MongoDB SRV/TXT lookups, not operating-system DNS. Managed deployments should leave it empty or select their approved resolvers. Existing credentials and database records are preserved.
+
+
+## Local and production configuration
+
+Each app maintains a private .env for local use and .env.production for production. Example environment files were removed. Backend npm start preloads the optional production file, and NODE_ENV=production selects it without falling back to local secrets. Hosting environment values take precedence. Vite uses its standard production-mode overrides. Existing database and provider credentials are retained; this split does not isolate database contents. Production URLs must be supplied before deployment, with secure cross-site cookies for unrelated frontend/backend origins.

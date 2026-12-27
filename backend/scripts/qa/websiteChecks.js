@@ -2,15 +2,24 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { waitUntil } from './browserClient.js'
 export async function verifyWebsites({ page, origin, check, layouts, screenshot }) {
   const password = randomBytes(16).toString('hex')
+  const email = 'website-' + randomUUID() + '@example.test'
   await page.viewport(1440)
   await page.navigate(origin + '/register')
   await page.heading('Create your account')
   await page.fill('#register-name', 'Website Verification User')
-  await page.fill('#register-email', 'website-' + randomUUID() + '@example.test')
+  await page.fill('#register-email', email)
   await page.fill('#register-password', password)
   await page.fill('#register-confirm', password)
   await page.click('button', 'Create account')
   await page.heading('Dashboard')
+  await page.click('button[aria-label="Account menu"]')
+  await page.click('[role="menuitem"]', 'Sign out')
+  await page.heading('Sign in')
+  await page.fill('#login-email', email)
+  await page.fill('#login-password', password)
+  await page.click('button', 'Sign in')
+  await page.heading('Dashboard')
+  check(true, 'Registered account signs out and signs in through the actual authentication API')
   await page.click('a', 'Websites')
   await page.heading('Websites')
   await waitUntil(async () => (await page.text()).includes('No websites yet.'), 'empty website listing')
@@ -25,6 +34,8 @@ export async function verifyWebsites({ page, origin, check, layouts, screenshot 
     check(true, name + ' registered through the UI and safe HTTP validation')
     await waitUntil(async () => (await page.text()).includes('Overall score'), name + ' background audit completion', 95000)
     check(true, name + ' real background report appears with measured scores')
+    await waitUntil(() => page.evaluate('[...document.querySelectorAll("button")].some(button => button.textContent.trim() === "Run Audit" && button.disabled)'), 'audit frequency control')
+    check(true, name + ' prevents another immediate audit after completion')
     await screenshot(page, name.toLowerCase().replaceAll(' ', '-'))
     return page.evaluate('location.pathname.split("/").at(-1)')
   }
@@ -50,12 +61,21 @@ export async function verifyWebsites({ page, origin, check, layouts, screenshot 
   await waitUntil(async () => (await page.text()).includes('View report'), 'persisted dashboard reports')
   check(true, 'Dashboard links to actual saved audit history')
   await screenshot(page, 'websites-dashboard')
-  const inspect = async (id) => page.evaluate('(async()=>{const {getAccessToken}=await import("/src/services/tokenStore.js");const headers={Authorization:"Bearer "+getAccessToken()};const response=await fetch("/api/v1/websites/'+id+'/audits/latest",{headers});const body=await response.json();const audit=body.data?.audit;if(!audit)return {status:response.status};const ai=await fetch("/api/v1/websites/'+id+'/audits/"+audit.id+"/suggestions",{headers});const analysis=(await ai.json()).data?.analysis;return {status:audit.status,score:audit.overallScore,pages:audit.report?.totalPages,scoringVersion:audit.report?.scoringVersion,aiStatus:analysis?.status||"UNAVAILABLE",aiError:analysis?.errorCode||null,recommendations:analysis?.recommendations?.length||0}})()')
-  let summaries
+  const inspect = async (id) => page.evaluate('(async()=>{const {getAccessToken}=await import("/src/services/tokenStore.js");const headers={Authorization:"Bearer "+getAccessToken()};const response=await fetch("/api/v1/websites/'+id+'/audits/latest",{headers});const body=await response.json();const audit=body.data?.audit;if(!audit)return {status:response.status};const site=await fetch("/api/v1/websites/'+id+'",{headers});const website=(await site.json()).data?.website;const ai=await fetch("/api/v1/websites/'+id+'/audits/"+audit.id+"/suggestions",{headers});const analysis=(await ai.json()).data?.analysis;return {lastAuditAt:website?.lastAuditAt,nextAuditAt:website?.nextAuditAt,intervalMinutes:website?.auditIntervalMinutes,status:audit.status,score:audit.overallScore,pages:audit.report?.totalPages,scoringVersion:audit.report?.scoringVersion,performance:audit.performance,aiStatus:analysis?.status||"UNAVAILABLE",aiError:analysis?.errorCode||null,recommendations:analysis?.recommendations?.length||0}})()')
+  let summaries,observedAt=0
   await waitUntil(async()=>{
+    if(Date.now()-observedAt<2000)return false
+    observedAt=Date.now()
     summaries=await Promise.all([inspect(first),inspect(second)])
-    return summaries.every(item=>!['PENDING','PROCESSING'].includes(item.aiStatus))
-  }, 'AI terminal or configuration state', 95000).catch(()=>{})
+    return summaries.every(item=>!['PENDING','PROCESSING'].includes(item.aiStatus)&&!['PENDING','PROCESSING'].includes(item.performance?.status))
+  }, 'Google and AI terminal or configuration state', 180000).catch(()=>{})
   check(summaries.every(item=>item.status==='COMPLETED' && item.pages>0 && Number.isFinite(item.score)), 'Both public-site reports are persisted and owner-readable')
+  check(summaries.every(item => Number.isFinite(Date.parse(item.lastAuditAt)) && Date.parse(item.nextAuditAt) >= Date.parse(item.lastAuditAt) + item.intervalMinutes * 60000), 'Saved future schedules respect the configured audit interval after completion')
+  await page.navigate(origin + '/websites/' + second)
+  await waitUntil(() => page.evaluate('[...document.querySelectorAll("h2")].some(element=>element.textContent==="Example Org")'), 'selected website details')
+  await waitUntil(async()=> (await page.text()).includes('PageSpeed and Core Web Vitals'), 'saved Google analysis state')
+  await layouts(page, 'Performance report')
+  await screenshot(page, 'performance-report')
+  check(summaries.every(item=>item.performance?.attemptCount>0), 'Both reports persist their actual Google analysis state')
   return {sites:['https://example.com/','https://example.org/'],summaries,genuineAICompleted:summaries.some(item=>item.aiStatus==='COMPLETED')}
 }

@@ -1,0 +1,27 @@
+$kind: http-request
+name: Saved performance report
+order: 1000
+method: GET
+url: "{{baseUrl}}{{auditPath}}"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Owner can read persisted report', () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      const audit = body.data.audit;
+      pm.test('Successful crawl remains available', () => pm.expect(audit.status).to.equal('COMPLETED'));
+      pm.test('Google analysis is a separate phase', () => pm.expect(['PENDING','PROCESSING','COMPLETED','PARTIAL','FAILED','DISABLED']).to.include(audit.performance.status));
+      pm.test('Private execution and provider credentials are absent', () => pm.expect(pm.response.text()).not.to.match(/executionToken|leaseExpiresAt|apiKey|cruxApiKey/));
+      pm.test('Device measurements preserve lab and field units', () => {
+        ['mobile','desktop'].forEach(strategy => {
+          const device = audit.performance[strategy];
+          if (!device) return;
+          device.labMetrics.forEach(metric => { pm.expect(['ms','unitless']).to.include(metric.unit); pm.expect(metric.name).not.to.equal('INP'); });
+          device.fieldData.forEach(record => { pm.expect(['PAGE','ORIGIN']).to.include(record.scope); record.metrics.forEach(metric => pm.expect(metric.percentile).to.equal(75)); });
+        });
+      });
+      pm.test('Private report is not cached', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));

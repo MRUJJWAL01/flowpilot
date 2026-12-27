@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { performancePending } from '../performance/performance.service.js'
 import { AuditRun } from '../../models/AuditRun.js'
 import { User } from '../../models/User.js'
 import { Subscription } from '../../models/Subscription.js'
@@ -107,7 +108,7 @@ export async function orderedAICandidates(now = new Date(), limit = 100) {
   const owners = subscriptions.filter((item) => eligible.has(String(item.userId)))
   const business = owners.filter((item) => item.plan === 'BUSINESS').map((item) => item.userId)
   const ordinary = owners.filter((item) => item.plan === 'PRO').map((item) => item.userId)
-  const filter = { status: 'COMPLETED', $or: [
+  const filter = { status: 'COMPLETED', 'performance.status': { $nin: ['PENDING', 'PROCESSING'] }, $or: [
     { ai: { $exists: false } }, { 'ai.status': 'NOT_ELIGIBLE' },
     { 'ai.status': 'PENDING', 'ai.nextAttemptAt': { $lte: now } },
     { 'ai.status': 'PROCESSING', 'ai.leaseExpiresAt': { $lte: now } },
@@ -121,7 +122,7 @@ export async function orderedAICandidates(now = new Date(), limit = 100) {
 export async function processAIAnalysis(auditId, { generate = generateOpenRouterSuggestions, signal } = {}) {
   await queueAIForAudit(auditId)
   const observed = await AuditRun.findOne({ _id: auditId, status: 'COMPLETED' }).lean()
-  if (!observed || observed.ai?.status === 'COMPLETED') return
+  if (!observed || observed.ai?.status === 'COMPLETED' || performancePending(observed)) return
   try { await assertAIAccount(observed.userId); await assertAuditWebsiteOwner(observed.userId, observed.websiteId) } catch (error) {
     logs.error({ code: error.code || 'AI_ACCESS_FAILED' }, 'AI processing access check failed')
     return

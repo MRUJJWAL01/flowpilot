@@ -4,9 +4,15 @@ Prepared locally on 2026-12-27. No hosting resource was created and no deploymen
 
 ## Prerequisites
 
-Use Node.js 24 and independent frontend/backend installs. Billing transactions, durable audit queueing and final audit synchronization require a MongoDB replica set. MongoDB Atlas or a configured local replica set can provide it. The current application database was unreachable during verification.
+Use Node.js 24 and independent frontend/backend installs. Billing transactions, durable audit queueing and final audit synchronization require a MongoDB replica set. MongoDB Atlas or a configured local replica set can provide it. The current application database ping fails at system DNS SRV resolution (querySrv ECONNREFUSED); fix the resolver or use the documented process-local diagnostic before deployment. Disposable test databases pass independently.
 
-The backend requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of at least 32 bytes, MONGODB_URI and the actual HTTPS FRONTEND_URL. Keep secrets in hosting environment settings. backend/.env.example and frontend/.env.example document accepted variables; never upload local secrets.
+The backend requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of at least 32 bytes, MONGODB_URI and the actual HTTPS FRONTEND_URL. Keep secrets in hosting environment settings. Use backend/.env and frontend/.env locally, and their .env.production counterparts for production. Both sets are ignored by Git. Import production values into the corresponding hosting project; never put backend credentials in frontend settings.
+
+## Environment selection
+
+Backend npm run dev uses .env. Backend npm start preloads .env.production when present; NODE_ENV=production also selects that file for backend configuration. Production never falls back to the local .env file. Platform environment variables take precedence. For production administrative commands, use node --env-file=.env.production scripts/createAdmin.js, with explicit administrator credentials.
+
+Vite npm run dev uses .env and npm run build uses .env.production overrides. Set backend production FRONTEND_URL to the actual HTTPS frontend origin and frontend production VITE_API_BASE_URL to the HTTPS backend URL plus /api/v1. These values are intentionally blank until domains are available. Production cookies use Secure and SameSite=None for separate sites. Existing database/provider credentials are retained; the files do not create a separate database or switch mock billing to Razorpay.
 
 ## Local startup troubleshooting
 
@@ -14,7 +20,9 @@ JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct and at least 32 UTF-8 
 
 A querySrv ECONNREFUSED error with an Atlas mongodb+srv URI indicates the configured DNS resolver refused the SRV lookup. On 2026-12-27, system DNS failed while both 1.1.1.1 and 8.8.8.8 resolved the records, and a read-only database ping succeeded using those resolvers in an isolated diagnostic process. This did not change Windows DNS settings or application environment values.
 
-Fix the system/network DNS configuration, or explicitly select a resolver for a local process. From backend, this command affects only that Node process:
+Fix the system/network DNS configuration, or explicitly set DNS_SERVERS=1.1.1.1,8.8.8.8 in backend/.env for this local network. The setting accepts IPv4/IPv6 addresses and is applied before MongoDB connects. Then run npm run dev normally. Empty DNS_SERVERS keeps the system resolver. This affects Node DNS resolution in the backend process only and never changes Windows DNS.
+
+For a one-off diagnostic without changing environment configuration, this command affects only that Node process:
 
 ```powershell
 node --input-type=module -e "import dns from 'node:dns'; dns.setServers(['1.1.1.1','8.8.8.8']); await import('./server.js')"
@@ -30,7 +38,8 @@ Use approved network DNS on managed infrastructure. The application does not sil
 4. Default BILLING_PROVIDER=mock needs no credentials. To use Razorpay Test Mode, configure the test keys, plan IDs and signing secret in RAZORPAY.md and register the actual HTTPS /api/v1/billing/webhooks/razorpay URL. Live keys are rejected. Prices remain integer paisa; no actual payment was performed during this implementation.
 5. Add AI_API_KEY privately for OpenRouter and AI_MODEL=openrouter/free. Keep AI_TIMEOUT_MS=60000 and AI_MAX_RETRIES=3 unless there is a reason to change them.
 6. Leave AUDIT_INTEGRATION_MODULE empty to use the built-in Website model and safe HTTP adapter. Configure it only for a reviewed override. Scheduler defaults: SCHEDULER_ENABLED=true, JOB_MAX_ATTEMPTS=3, JOB_RETRY_DELAY_MS=30000, JOB_CONCURRENCY=2.
-7. After an authorized manual deploy, check /api/v1/health and /api/v1/ready, then inspect sanitized startup logs. The readiness endpoint confirms database connectivity, not website integration, AI provider availability or continuous background execution.
+7. Optionally configure PAGESPEED_ENABLED=true, PAGESPEED_API_KEY and PAGESPEED_TIMEOUT_MS=60000; add CRUX_API_KEY only for direct field-data fallback. Keys are backend-only. Missing keys or provider data do not block startup/basic reports. Google work shares the persistent worker and per-process quota controls; free service quotas are not guaranteed.
+8. After an authorized manual deploy, check /api/v1/health and /api/v1/ready, then inspect sanitized startup logs. The readiness endpoint confirms database connectivity, not website integration, AI provider availability or continuous background execution.
 
 Render Free web services sleep after 15 minutes without inbound traffic. Scheduled audits and AI work stop while the process sleeps; queued MongoDB state survives and can resume after wake-up. Free background workers are not offered. No continuous 24/7 scheduling guarantee is made, and no keep-awake workaround is installed. Use a persistent process on an appropriate hosting plan or your own infrastructure when continuous scheduling becomes a business requirement.
 

@@ -1,0 +1,9 @@
+simulation: google-performance
+routing: path
+mocks:
+  - name: Google performance
+    routeKey: google
+    origin:
+      - www.googleapis.com
+      - chromeuxreport.googleapis.com
+    path: postman/mocks/google-performance/default.js

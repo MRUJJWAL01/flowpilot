@@ -4,7 +4,7 @@ import { AUDIT_LIMITS } from '../../constants/audit.js'
 import { env } from '../../config/env.js'
 import { logs } from '../../config/logger.js'
 import { AuditError } from './auditErrors.js'
-import { analyzeHtmlPage } from './html.service.js'
+import { analyzeHtmlPageSafely } from './htmlAnalysis.service.js'
 import { normalizeInternalUrl } from './url.service.js'
 import { createCheckRecorder } from './checks.service.js'
 
@@ -108,7 +108,7 @@ export async function crawlWebsite(websiteUrl, { request, signal, maxPages = Mat
     if (homepage.statusCode < 200 || homepage.statusCode >= 300) throw new AuditError(
       [401, 403, 429].includes(homepage.statusCode) ? 'CRAWLER_BLOCKED' : 'WEBSITE_UNAVAILABLE',
       'The homepage could not be accessed successfully', homepage.statusCode >= 500)
-    const first = analyzeHtmlPage(homepage)
+    const first = await analyzeHtmlPageSafely(homepage, { signal: runSignal })
     pages.push(first)
     const origin = new URL(homepage.url).origin
     const seen = new Set([root.href, homepage.url])
@@ -135,7 +135,7 @@ export async function crawlWebsite(websiteUrl, { request, signal, maxPages = Mat
             return { url, success: false, metrics: { httpStatus: response.statusCode, https: url.startsWith('https:') },
               checks: result.checks, issues: result.issues, links: [], failureCode: 'PAGE_UNAVAILABLE', errorMessage: 'The internal page was unavailable' }
           }
-          return analyzeHtmlPage(response)
+          return await analyzeHtmlPageSafely(response, { signal: runSignal })
         } catch (error) {
           const problem = failure(error)
           return { url, success: false, checks: [], issues: [], links: [], failureCode: problem.code, errorMessage: problem.message }

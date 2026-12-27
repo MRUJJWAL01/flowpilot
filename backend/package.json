@@ -6,7 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "dev": "nodemon server.js",
-    "start": "node server.js",
+    "start": "node --env-file-if-exists=.env.production server.js",
     "lint": "eslint .",
     "admin:create": "node scripts/createAdmin.js",
     "audit:run": "node scripts/runAudit.js",

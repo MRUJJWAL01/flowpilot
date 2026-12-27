@@ -1,5 +1,9 @@
 # FlowPilot verification
 
+Current Google integration and verification: [PERFORMANCE_VERIFICATION.md](PERFORMANCE_VERIFICATION.md). Final regression: 339 backend tests and 134 frontend tests pass, both lint checks and the frontend build pass; the current real-site Chrome run passed 30 checks. Earlier evidence below is retained in its original context.
+
+Earlier core verification: [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md). Its suites: 295 backend and 121 frontend tests passed; lint/build and local API smoke checks passed. Historical evidence below is preserved, including older missing-integration statements that no longer describe the current implementation.
+
 Current website/core completion results: [CORE_VERIFICATION.md](CORE_VERIFICATION.md): full backend 288 passed, frontend 121 passed, final focused checks passed, lint/build passed and 20 real-site browser checks passed. Live AI generation remains blocked by provider rejection/rate limiting. That report supersedes earlier missing-integration statements below.
 
 ## Razorpay verification: 2026-12-27

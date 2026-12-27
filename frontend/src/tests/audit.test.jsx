@@ -22,7 +22,7 @@ describe('audit report presentation', () => {
     expect(screen.getByText('73')).toBeInTheDocument()
     expect(screen.getByRole('meter', { name: 'SEO score' })).toHaveAttribute('value', '80')
     expect(screen.getByText('90 ms')).toBeInTheDocument()
-    expect(screen.getByText(/Core Web Vitals are not measured/)).toBeInTheDocument()
+    expect(screen.getByText(/PageSpeed data is not available for this historical audit/)).toBeInTheDocument()
   })
   it('filters issue severity and keeps deterministic recommendations visible', async () => {
     render(<AuditReport audit={base} />)
@@ -30,6 +30,13 @@ describe('audit report presentation', () => {
     expect(screen.getByRole('heading', { name: 'Missing title' })).toBeInTheDocument()
     expect(screen.getByText('Add a descriptive title.')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Missing alt attribute' })).not.toBeInTheDocument()
+  })
+  it('presents higher severity issues first without mutating the saved report', () => {
+    const source={...base,issues:[...base.issues].reverse()}
+    render(<AuditReport audit={source} />)
+    const headings=screen.getAllByRole('heading',{level:4})
+    expect(headings[0]).toHaveTextContent('Missing title')
+    expect(source.issues[0].severity).toBe('LOW')
   })
   it('does not fabricate scores for missing or failed audits', () => {
     const view = render(<AuditReport audit={null} />)

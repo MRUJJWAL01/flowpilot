@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { performanceFindings } from '../performance/normalizePerformance.js'
 import { AIError } from './aiErrors.js'
 
 const text = (max) => z.string().trim().min(1).max(max)
@@ -38,7 +39,9 @@ export function prepareAIReport(audit) {
   if (audit.status !== 'COMPLETED' || !audit.report || !Number.isFinite(audit.overallScore)) {
     throw new AIError('AUDIT_INCOMPLETE', 'Complete the audit before requesting suggestions')
   }
-  const findings = (audit.issues || []).slice(0, 50).flatMap((issue, index) => {
+  const googleFindings = performanceFindings(audit.performance).slice(0,20)
+  const selected = [...(audit.issues || []).slice(0,50-googleFindings.length),...googleFindings]
+  const findings = selected.flatMap((issue, index) => {
     const affectedPage = publicPage(issue.affectedPage)
     return affectedPage ? [{ findingCode: issue.code + ':' + index, category: issue.category, priority: issue.severity,
       title: plain(issue.title, 200), affectedPage, problem: plain(issue.description, 1000),
@@ -54,6 +57,17 @@ export function prepareAIReport(audit) {
     .filter((key) => Number.isFinite(audit.categoryScores?.[key])).map((key) => [key, audit.categoryScores[key]]))
   const input = { overallScore: audit.overallScore, categoryScores: scores, findings, pages,
     limitations: ['At most 50 saved findings and six HTML pages are included. Unmeasured metrics are omitted.'] }
+  if (audit.performance) input.performance = {
+    status: audit.performance.status,
+    ...Object.fromEntries(['mobile','desktop'].flatMap(strategy => {
+      const device=audit.performance[strategy]
+      return device ? [[strategy,{ status:device.status,source:'LIGHTHOUSE_LAB',measuredAt:device.measuredAt || null,
+        scores: Object.fromEntries(['performance','accessibility','seo','bestPractices'].filter(key=>Number.isFinite(device.scores?.[key])).map(key=>[key,device.scores[key]])),
+        metrics: (device.labMetrics || []).filter(metric=>Number.isFinite(metric.value)).map(({name,value,unit})=>({name,value,unit})),
+        fieldData:(device.fieldData || []).map(record=>({scope:record.scope,source:record.source,url:publicPage(record.url),
+          assessment:record.assessment,collectionStart:record.collectionStart || null,collectionEnd:record.collectionEnd || null,
+          metrics:(record.metrics || []).map(({name,value,unit,percentile,rating})=>({name,value,unit,percentile,rating}))})) }]] : []
+    })) }
   if (Buffer.byteLength(JSON.stringify(input)) > 131072) throw new AIError('AI_REPORT_TOO_LARGE', 'This audit is too large for AI analysis')
   return input
 }

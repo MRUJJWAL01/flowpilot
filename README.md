@@ -4,7 +4,7 @@ FlowPilot is a SaaS product for website auditing, monitoring and AI-powered reco
 
 The backend includes validated configuration, health/readiness probes, persistent user/session models, password and token services, refresh rotation, session revocation, password recovery, profile management and administrator account management. Registration/login HTTP endpoints are enabled and tested against an isolated MongoDB database.
 
-The React application includes authentication, account settings, website management, audit reports/history, AI suggestions, billing and user/admin dashboards. Website registration validates public HTTP access and robots rules through a DNS-pinned safe transport. The MongoDB scheduler/worker executes initial and recurring audits outside HTTP handlers. Mock billing and Razorpay Test Mode retain their existing payment verification and webhook flows. See docs/CORE_VERIFICATION.md for the current feature review and actual verification boundaries.
+The React application includes authentication, account settings, website management, audit reports/history, AI suggestions, billing and user/admin dashboards. Website registration validates public HTTP access and robots rules through a DNS-pinned safe transport. The MongoDB scheduler/worker executes initial and recurring audits outside HTTP handlers. Mock billing and Razorpay Test Mode retain their existing payment verification and webhook flows. See docs/PERFORMANCE_VERIFICATION.md for the current review and docs/FINAL_VERIFICATION.md for earlier core verification.
 
 ## Architecture
 
@@ -18,7 +18,7 @@ flowpilot/
       constants/          # roles, account statuses, auth errors, plans, HTTP status
       controllers/        # health, auth, account, billing, audit, AI and dashboard handlers
       middleware/         # validation, auth, authorization, CSRF, rate limits, errors
-      models/             # User, RefreshSession, Subscription, BillingEvent, AuditRun
+      models/             # User, RefreshSession, Subscription, BillingEvent, Website, AuditRun
       routes/             # versioned routes
       services/
         auth/             # password, token, session, login/register, recovery
@@ -28,16 +28,19 @@ flowpilot/
         websites/         # lifecycle, URL validation and pinned public HTTP
         audit/            # bounded crawler, HTML analysis, scoring, reports and run lifecycle
         ai/               # grounded suggestions, entitlement, persistence and retries
+        performance/      # typed PageSpeed/CrUX normalization, persistence, caching and retries
       providers/
         email/            # explicit development console transport
         payment/          # controlled local mock provider
         ai/               # fixed OpenRouter transport and validated responses
+        performance/      # fixed Google PageSpeed and CrUX transports
       utils/
       app.js
     scripts/createAdmin.js
     tests/                # unit and isolated real-MongoDB integration tests
     server.js
-    .env.example
+    .env                 # local, ignored
+    .env.production      # production, ignored
     package.json
     package-lock.json
   frontend/
@@ -51,7 +54,8 @@ flowpilot/
       services/
       utils/
       features/           # auth, billing, audit, AI, dashboards, admin and settings
-    .env.example
+    .env                 # local, ignored
+    .env.production      # production, ignored
     package.json
     package-lock.json
   docs/
@@ -83,9 +87,10 @@ npm.cmd ci
 cd ../frontend
 npm.cmd ci
 cd ..
-if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
-if (!(Test-Path frontend/.env)) { Copy-Item frontend/.env.example frontend/.env }
+# Configure backend/.env and frontend/.env with the settings below.
 ```
+
+Use .env for local development and .env.production for production in each app. Backend npm run dev loads .env; npm start preloads .env.production when present. Hosted environment values take precedence. Vite npm run dev uses local values and npm run build uses production values. Fill backend production FRONTEND_URL and frontend production VITE_API_BASE_URL before deployment. All four files are ignored by Git; configure hosting environment settings separately.
 
 npm.cmd avoids this device's PowerShell npm.ps1 execution-policy restriction. Both package-lock.json files remain independent.
 
@@ -105,6 +110,7 @@ Key backend settings:
 | NODE_ENV / PORT | development / 5000 |
 | FRONTEND_URL | http://localhost:5173; trusted browser/reset-link origin |
 | MONGODB_URI | mongodb://127.0.0.1:27017/flowpilot |
+| DNS_SERVERS | Optional comma-separated DNS IPs; empty keeps system DNS. For local Atlas SRV refusal: 1.1.1.1,8.8.8.8 |
 | JWT_ACCESS_SECRET / JWT_REFRESH_SECRET | Required independent signing secrets |
 | JWT_ACCESS_EXPIRES_IN / JWT_REFRESH_EXPIRES_IN | 15m / 7d; positive s/m/h/d duration, access lifetime no longer than session lifetime |
 | JWT_ISSUER | flowpilot-api |
@@ -117,13 +123,32 @@ Key backend settings:
 | ADMIN_NAME / ADMIN_EMAIL / ADMIN_PASSWORD | Optional for normal startup; required by admin:create |
 | CORS_ORIGINS | Additional exact HTTP(S) browser origins |
 | TRUST_PROXY | Empty means false; explicit proxy IPs/CIDRs only |
-| AUTH_* rate-limit settings | See .env.example and docs/AUTHENTICATION.md |
+| AUTH_* rate-limit settings | See docs/AUTHENTICATION.md |
 | LOG_LEVEL | info |
 | TEST_MONGODB_URI | Optional dedicated loopback database with a flowpilot_test_ name |
 
-Production requires HTTPS frontend origins and secure cookies; SameSite=None also requires HTTPS. Console reset-link output is rejected in production. Billing defaults to mock mode with no external account or API key. Razorpay credentials are required only when BILLING_PROVIDER=razorpay; OpenRouter configuration remains optional for application startup. Body size, database timeouts, general rate limiting and shutdown deadlines remain configurable in .env.example.
+Production requires HTTPS frontend origins and secure cookies; SameSite=None also requires HTTPS. Console reset-link output is rejected in production. Billing defaults to mock mode with no external account or API key. Razorpay credentials are required only when BILLING_PROVIDER=razorpay; OpenRouter configuration remains optional for application startup. Body size, database timeouts, general rate limiting and shutdown deadlines remain configurable in the backend environment.
 
 Frontend configuration defaults to VITE_API_BASE_URL=/api/v1 and VITE_API_TIMEOUT_MS=10000. Vite proxies /api to DEV_API_PROXY_TARGET=http://127.0.0.1:5000. Direct API configuration with VITE_API_BASE_URL=http://localhost:5000/api/v1 remains supported. VITE_ variables are public; never place server secrets there.
+
+## Quick local demonstration
+
+Use an Atlas development database or a local single-node replica set; standalone MongoDB cannot save websites or billing transactions. After the installs above, set MONGODB_URI and the two generated JWT secrets. Keep BILLING_PROVIDER=mock and SCHEDULER_ENABLED=true. Leave AUDIT_INTEGRATION_MODULE empty.
+
+Start backend and frontend in separate terminals as shown below. Register a dedicated account, open Billing and complete the labelled mock Pro checkout. Open Websites, add https://example.com/ and https://example.org/, and wait for their initial background audits. Each initial run is discovered within the next minute. Open Website Details for scores, issues, history and the next scheduled time.
+
+AI needs a working free OpenRouter key in AI_API_KEY or OPENROUTER_API_KEY. AI_MODEL or OPENROUTER_MODEL selects the free model; AI_* takes precedence. Provider rejection is shown separately and never removes a completed report. PageSpeed runs after the saved HTML audit. A Google key is optional for PageSpeed; direct CrUX fallback requires its own configured key. See the setup below.
+
+For a development password-reset demonstration, deliberately set ALLOW_CONSOLE_RESET_LINKS=true, restart the backend and request a reset from Forgot password. Open the link printed in that private terminal. No email is delivered. Keep this flag false in production and exclude recovery links from recordings.
+
+To verify recovery, request a link, open it in the same browser, set a new password and sign in again. Reopening the consumed link must fail; existing authenticated sessions must require a fresh sign-in. For a short local expiry demonstration, set PASSWORD_RESET_EXPIRES_MINUTES=1 before issuing the link, wait beyond that minute and confirm rejection. Restore the normal development value afterward. Never edit database reset timestamps or expose links through an API. Existing tests cover expiry, concurrent consumption and session revocation:
+
+```powershell
+cd backend
+npm.cmd test -- tests/password.test.js tests/entrypoints.test.js
+```
+
+For administrator access, use admin:create below. Normal registration creates a User only. Test credentials are chosen privately; no public shared account is embedded in the repository.
 
 ## MongoDB
 
@@ -131,7 +156,22 @@ For local development, start the MongoDB Windows service and use the default URI
 
 For Atlas, create a least-privilege database user, restrict the network allowlist to the backend host and configure its mongodb+srv URI with the flowpilot database. Encode credential characters as required. Never use a production URI for tests.
 
-The backend needs permission to create the declared collections and indexes. User email uniqueness and session TTL/revocation indexes must exist before accepting HTTP traffic. Authentication and Free reads support standalone MongoDB. Billing writes require a MongoDB replica set (a local single-node replica set or Atlas) for atomic subscription/event transactions; standalone writes return an actionable 503.
+For a fresh local development replica set, install mongod and mongosh, then run from the repository root in a separate terminal:
+
+```powershell
+New-Item -ItemType Directory -Force .runtime/mongodb-dev
+mongod --dbpath .runtime/mongodb-dev --replSet flowpilot-dev --bind_ip 127.0.0.1 --port 27018
+```
+
+Initialize that fresh instance once from another terminal:
+
+```powershell
+mongosh "mongodb://127.0.0.1:27018/admin" --eval "rs.initiate({_id:'flowpilot-dev',members:[{_id:0,host:'127.0.0.1:27018'}]})"
+```
+
+Set MONGODB_URI=mongodb://127.0.0.1:27018/flowpilot?replicaSet=flowpilot-dev in backend/.env and keep mongod running. This uses a separate development directory and port; use the existing replica-set URI instead if one is already configured. Do not reinitialize an existing database.
+
+The backend needs permission to create the declared collections and indexes. User email uniqueness and session TTL/revocation indexes must exist before accepting HTTP traffic. Authentication and Free reads support standalone MongoDB. Website lifecycle, background audit and billing writes require a MongoDB replica set (a local single-node replica set or Atlas) for atomic subscription/event transactions; standalone writes return an actionable 503.
 
 ## Run independently
 
@@ -199,7 +239,7 @@ Tests use an isolated temporary MongoDB instance by default. The first run may d
 
 Actual results and remaining checks are in docs/VERIFICATION.md. No deployment, remote changes or push is performed.
 
-## Plans and roadmap
+## Plans
 
 The immutable backend plan configuration remains the source of truth: FREE allows one website and a 1440-minute audit interval without AI; PRO allows ten websites and 60-minute intervals with AI; BUSINESS uses null for unlimited websites, 15-minute intervals, AI and high job priority. Missing subscription records receive Free entitlements. Configurable mock prices are integer paisa, and paid access is synchronized by authenticated server-side completion.
 
@@ -207,15 +247,42 @@ See [billing setup and API contracts](docs/BILLING.md). Configure BILLING_PROVID
 
 See [audit setup, contracts and integration status](docs/AUDITS.md).
 
-Outstanding integration work includes the existing Website/safe HTTP module, Website Details, production email, genuine public-site/AI/payment verification and actual deployment. CI and deployment configuration are prepared locally.
+Website management, safe HTTP, Website Details and real public-site audits are integrated. Genuine OpenRouter inference, merchant-specific Razorpay checkout/webhook delivery and deployed-origin behavior still require successful external verification. Console password recovery is supported for local demonstrations; real email delivery is a production limitation. Current evidence is in [PERFORMANCE_VERIFICATION.md](docs/PERFORMANCE_VERIFICATION.md).
 
 A sleeping or stopped backend cannot execute continuous background work. Persistent scheduling and recovery can resume missed work but cannot eliminate hosting downtime.
 
 ## Background audits
 
-Start the backend normally with npm.cmd start. The scheduler and worker start once after database/index initialization when SCHEDULER_ENABLED=true. JOB_MAX_ATTEMPTS=3, JOB_RETRY_DELAY_MS=30000 and JOB_CONCURRENCY=2 control execution. A persistent Node.js process and MongoDB replica set are required.
+For local development use npm.cmd run dev; for production use npm.cmd start. The scheduler and worker start once after database/index initialization when SCHEDULER_ENABLED=true. JOB_MAX_ATTEMPTS=3, JOB_RETRY_DELAY_MS=30000 and JOB_CONCURRENCY=2 control execution. A persistent Node.js process and MongoDB replica set are required.
+
+Untrusted HTML is analyzed in disposable Node workers with a five-second deadline and bounded V8 heap/stack, so expensive parsing cannot block API timers or the job lease. Parser termination produces a saved failure reason; it never fabricates measurements.
 
 The built-in Website model and safe HTTP adapter are enabled by default. Leave AUDIT_INTEGRATION_MODULE empty unless overriding the integration deliberately. Open Websites to add a URL, select an allowed interval, pause/resume monitoring or open saved history. The first audit is due immediately and is discovered by the minute scheduler. See [WEBSITES.md](docs/WEBSITES.md) and [SCHEDULING.md](docs/SCHEDULING.md).
+
+## Report comparison
+
+Issues retain HIGH, MEDIUM and LOW severity and appear in severity order. AI recommendations retain priorities grounded in those findings. Ordinary SEO issues are never represented as critical security incidents. PageSpeed diagnostics use medium priority; poor CrUX measurements use high priority and needs-improvement measurements use medium priority.
+
+Open Compare audits in Website Details to load the saved reports on the current history page. The existing chart shows compatible FlowPilot health scores; the table shows prior/latest values, dates and improvement or decline for health, available mobile/desktop Lighthouse performance and scoped Core Web Vitals. Comparisons require matching URL, scoring version or Lighthouse version, device, field source/scope/percentile and units. Cached observations remain labelled reused. One completed report offers no fabricated comparison; failed reports are excluded.
+
+## PageSpeed and Core Web Vitals
+
+Only the registered homepage is analyzed, once for mobile and once for desktop. The existing background worker saves typed results on the completed AuditRun. Google failure never removes the crawl report. No Google OAuth, Analytics or Search Console credentials are needed.
+
+Backend configuration:
+
+```dotenv
+PAGESPEED_ENABLED=true
+PAGESPEED_API_KEY=
+PAGESPEED_TIMEOUT_MS=60000
+CRUX_API_KEY=
+```
+
+PageSpeed supports keyless requests, subject to provider quotas. For regular use, create a Google Cloud API key and enable PageSpeed Insights API. To retrieve missing real-user field data directly, enable Chrome UX Report API and set CRUX_API_KEY. The same restricted key can be entered in both variables if both APIs are enabled. Restrict keys to the required APIs and backend IPs where supported. Keys stay on the backend; never add them to VITE_ variables. Existing .env files are preserved.
+
+Results distinguish Lighthouse lab scores from real-user CrUX p75 values, mobile from desktop, and page from origin scope. Missing measurements remain unavailable. Reused results retain their actual measurement time and are at most one hour old. Google work has three bounded attempts, provider-aware backoff and independent execution leases; no successful crawl is repeated to retry Google. AI receives available performance findings after this phase settles. Continuous processing requires the backend to remain running.
+
+See [audit data and scoring](docs/AUDITS.md) and [current verification](docs/PERFORMANCE_VERIFICATION.md). Official setup: [PageSpeed](https://developers.google.com/speed/docs/insights/v5/get-started), [CrUX](https://developer.chrome.com/docs/crux/api).
 
 ## AI, dashboards and delivery
 

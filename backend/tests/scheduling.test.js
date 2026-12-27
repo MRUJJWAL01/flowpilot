@@ -153,6 +153,21 @@ describe.skipIf(!testMongoUri)('durable scheduling with an in-memory website int
     await expect(websiteAuditPolicy(Website, user.user.id, site._id)).rejects.toMatchObject({ code: 'WEBSITE_INACTIVE' })
     await worker.stop()
   })
+  it('continues processing later jobs when an ineligible job cannot save its failure state', async () => {
+    const rejected = await setup()
+    const healthy = await setup()
+    const first = await enqueueWebsiteAudit(rejected.Website, rejected.user.user.id, rejected.site._id, 'rejected')
+    const second = await enqueueWebsiteAudit(healthy.Website, healthy.user.user.id, healthy.site._id, 'healthy')
+    rejected.site.status = 'PAUSED'
+    const Website = websiteAdapter([rejected.site, healthy.site])
+    const write = vi.spyOn(AuditRun, 'updateOne').mockRejectedValueOnce(new Error('Temporary state write failure'))
+    const worker = createAuditWorker({ Website, request: network() }, { concurrency: 1 })
+    try {
+      await worker.tick()
+      expect((await AuditRun.findById(first.auditId)).status).toBe('QUEUED')
+      expect((await AuditRun.findById(second.auditId)).status).toBe('COMPLETED')
+    } finally { write.mockRestore(); await worker.stop() }
+  })
   it('persists the real engine report and isolates a failing completion callback', async () => {
     const { user, site, Website } = await setup()
     const receipt = await enqueueWebsiteAudit(Website, user.user.id, site._id, 'success')

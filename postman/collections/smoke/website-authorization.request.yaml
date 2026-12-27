@@ -1,0 +1,16 @@
+$kind: http-request
+name: website-authorization
+order: 3000
+method: GET
+url: "{{baseUrl}}/websites"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Expected HTTP status', () => pm.response.to.have.status(401));
+      pm.test('Consistent response envelope', () => pm.expect(pm.response.json().success).to.equal(false));
+      pm.test('Expected service or authorization state', () => pm.expect(pm.response.json().code).to.equal('AUTH_REQUIRED'));
+      pm.test('Private responses are not cached', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));

@@ -8,7 +8,7 @@ export const loggerOptions = {
     paths: ['executionToken', '*.executionToken', 'passwordHash', 'passwordReset', 'currentTokenHash', 'token', 'tokenHash', 'currentPassword', 'newPassword', 'accessSecret', 'refreshSecret', 'admin',
       '*.passwordHash', '*.passwordReset', '*.currentTokenHash', '*.token', '*.tokenHash', '*.currentPassword', '*.newPassword', '*.accessSecret', '*.refreshSecret',
       'password', 'authorization', 'accessToken', 'refreshToken', 'cookie', 'cookies',
-      'razorpay', 'keySecret', '*.keySecret', 'apiKey', 'secret', 'secretKey', 'webhookSecret', 'mongoUri', 'jwt', 'payment', 'ai',
+      'pagespeed', 'cruxApiKey', '*.cruxApiKey', 'razorpay', 'keySecret', '*.keySecret', 'apiKey', 'secret', 'secretKey', 'webhookSecret', 'mongoUri', 'jwt', 'payment', 'ai',
       '*.password', '*.authorization', '*.accessToken', '*.refreshToken', '*.cookie', '*.cookies',
       '*.apiKey', '*.secret', '*.secretKey', '*.webhookSecret', '*.mongoUri',
       'req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]',

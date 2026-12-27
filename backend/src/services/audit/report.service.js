@@ -1,3 +1,4 @@
+import { serializePerformance } from '../performance/performance.service.js'
 import { AUDIT_LIMITS, AUDIT_SCORING_VERSION, AUDIT_CATEGORIES } from '../../constants/audit.js'
 import { createCheckRecorder } from './checks.service.js'
 import { calculateAuditScores } from './scoring.service.js'
@@ -7,7 +8,7 @@ import { retryAt } from './schedulePolicy.service.js'
 
 export const AUDIT_LIMITATIONS = Object.freeze([
   'HTML checks do not execute JavaScript or measure rendered layout.',
-  'Performance indicators describe HTTP and HTML; LCP, CLS and INP are not measured.',
+  'FlowPilot performance checks describe HTTP and HTML; optional Google lab and field measurements are reported separately.',
   'Accessibility findings are limited automated HTML checks, not WCAG certification.',
   'Only the homepage and up to five eligible internal pages are examined.',
   'Broken-link findings cover the crawled sample, not every link on the website.',
@@ -64,7 +65,7 @@ export function serializeAuditReport(run) {
     createdAt: run.createdAt || null, attemptCount: run.attemptCount || 0, nextRetryAt: retryAt(run, env.jobs),
     startedAt: run.startedAt || null, completedAt: run.completedAt || null, durationMs: run.durationMs ?? null,
     overallScore: run.overallScore ?? null, categoryScores: run.categoryScores || null,
-    report: run.report || null, crawledPages: pages, issues,
+    report: run.report || null, performance: serializePerformance(run.performance), crawledPages: pages, issues,
     issuesByCategory: Object.fromEntries(AUDIT_CATEGORIES.map((category) => [category, issues.filter((issue) => issue.category === category)])),
     passedChecks: checks.filter((check) => check.status === 'PASSED'), failedChecks: checks.filter((check) => check.status === 'FAILED'),
     unmeasuredChecks: checks.filter((check) => check.status === 'UNMEASURED'), coverage: calculateAuditScores(pages).coverage,

@@ -10,9 +10,12 @@ import ErrorState from '../../../components/common/ErrorState.jsx'
 
 import AuditRunControls from './AuditRunControls.jsx'
 import AISuggestions from '../../ai/components/AISuggestions.jsx'
+import PerformanceResults from './PerformanceResults.jsx'
+import AuditHistoryComparison from './AuditHistoryComparison.jsx'
 
 const active = (audit) => ['QUEUED', 'RUNNING'].includes(audit?.status)
-const poll = (query) => !query.state.error && active(query.state.data) ? 3000 : false
+const performanceActive = (audit) => ['PENDING', 'PROCESSING'].includes(audit?.performance?.status)
+const poll = (query) => !query.state.error && (active(query.state.data) || performanceActive(query.state.data)) ? 3000 : false
 const statuses = { QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed' }
 const categories = { seo: 'SEO', performance: 'Performance', accessibility: 'Accessibility', bestPractices: 'Best practices' }
 const number = (value, suffix = '') => Number.isFinite(value) ? value.toLocaleString() + suffix : 'Not measured'
@@ -20,7 +23,8 @@ export function AuditReport({ audit }) {
   const [severity, setSeverity] = useState('ALL')
   const filterId = useId()
   if (!audit) return <p className="text-sm text-muted">No audits yet.</p>
-  const issues = audit.issues.filter((issue) => severity === 'ALL' || issue.severity === severity)
+  const rank = { HIGH: 0, MEDIUM: 1, LOW: 2 }
+  const issues = audit.issues.filter((issue) => severity === 'ALL' || issue.severity === severity).sort((a,b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3))
   return <section aria-label="Audit report" className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm font-medium">{statuses[audit.status]}</p>
@@ -38,7 +42,7 @@ export function AuditReport({ audit }) {
           </div>)}
         </dl>
       </div>
-      <p className="text-sm text-muted">{audit.report?.totalPages ?? audit.crawledPages.length} pages crawled. HTTP and HTML indicators; Core Web Vitals are not measured.</p>
+      <p className="text-sm text-muted">{audit.report?.totalPages ?? audit.crawledPages.length} pages crawled. HTTP and HTML checks.</p>
       <div className="relative overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[600px] text-left text-sm">
           <caption className="sr-only">Crawled page metrics</caption>
@@ -52,6 +56,7 @@ export function AuditReport({ audit }) {
           </tr>)}</tbody>
         </table>
       </div>
+      <PerformanceResults performance={audit.performance} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">Issues</h3>
         <div className="flex items-center gap-2"><label htmlFor={filterId} className="text-sm text-muted">Severity</label>
@@ -102,7 +107,6 @@ export default function AuditPanel({ websiteId, website, minAuditIntervalMinutes
   if (history.isPending || latest.isPending) return <LoadingSpinner label="Loading audits" />
   if (history.isError || latest.isError) return <ErrorState title="Unable to load audits" message={(history.error || latest.error).message}
     retrying={history.isFetching || latest.isFetching} onRetry={() => { void history.refetch(); void latest.refetch() }} />
-  const trend = history.data.audits.filter((audit) => audit.status === 'COMPLETED' && Number.isFinite(audit.overallScore)).slice().reverse()
   return <div className="space-y-6">
     {website && Number.isSafeInteger(minAuditIntervalMinutes) && minAuditIntervalMinutes > 0 &&
       <AuditRunControls key={websiteId} websiteId={websiteId} website={website} minAuditIntervalMinutes={minAuditIntervalMinutes}
@@ -116,11 +120,7 @@ export default function AuditPanel({ websiteId, website, minAuditIntervalMinutes
       : <AuditReport key={selected || 'latest'} audit={selected ? detail.data : latest.data} />}
     {(selected ? detail.data : latest.data)?.status === 'COMPLETED' && <AISuggestions
       key={selected || latest.data.id} websiteId={websiteId} auditId={selected || latest.data.id} />}
-    {trend.length >= 2 && <figure className="space-y-2"><figcaption className="text-sm font-semibold">Recent score trend</figcaption>
-      <svg viewBox="0 0 600 120" role="img" aria-label={trend.map((audit) => formatDate(audit.createdAt) + ': ' + audit.overallScore).join('; ')} className="h-32 w-full text-primary">
-        <line x1="10" y1="110" x2="590" y2="110" stroke="currentColor" opacity="0.2" />
-        <polyline fill="none" stroke="currentColor" strokeWidth="2" points={trend.map((audit, index) => (10 + index * 580 / (trend.length - 1)) + ',' + (110 - audit.overallScore)).join(' ')} />
-      </svg><p className="text-xs text-muted">Completed audits on this history page, oldest to newest. Scores range from 0 to 100.</p></figure>}
+    <AuditHistoryComparison history={history.data.audits} websiteId={websiteId} userId={user.id} latest={latest.data} />
     {history.data.audits.length > 0 && <section aria-label="Audit history" className="space-y-3">
       <h3 className="text-sm font-semibold">History</h3>
       <div className="relative overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[480px] text-left text-sm">

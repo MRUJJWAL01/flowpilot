@@ -1,0 +1,37 @@
+purpose:
+  stands_in_for: Google PageSpeed Insights v5 and Chrome UX Report API failure responses
+  unblocks: Verify real backend classification, persistence and owner report reads without consuming provider quotas.
+assumptions:
+  - id: google-rate-limit-backoff
+    status: supported
+    claim: The caller preserves a completed HTML audit and delays its independent Google retry after controlled HTTP 429 with Retry-After 60.
+    reason: Real Axios requests reached the local Postman member; persisted state and report assertions matched the expected outcome.
+    verification: On 2026-12-27, verifyPerformance.js ran against the local simulation. One completed audit remained, performance was PENDING with GOOGLE_RATE_LIMITED and a future retry, and all six report API assertions passed. This verifies caller behavior against controlled responses, not live Google availability.
+    source: backend/scripts/verifyPerformance.js; backend/tests/googleProvider.test.js; backend/tests/performanceLifecycle.test.js; C:/Users/Dell/AppData/Local/Temp/flowpilot-performance-qa-kWiT4o/postman-result.txt
+    updated_at: "2026-12-27"
+  - id: insufficient-crux-data
+    status: supported
+    claim: Controlled CrUX HTTP 404 produces insufficient field data with no invented passing metrics.
+    reason: Provider classification and persisted page/origin records were observed through the real transport.
+    verification: On 2026-12-27, the member log recorded POST queryRecord for PHONE and DESKTOP, page and origin, returning 404. verifyPerformance.js asserted empty insufficient-data records. Official CrUX docs establish the insufficient-data response; live availability is checked separately.
+    source: https://developer.chrome.com/docs/crux/api; backend/scripts/verifyPerformance.js; backend/tests/performanceLifecycle.test.js
+    updated_at: "2026-12-27"
+  - id: distinct-lab-and-field
+    status: supported
+    claim: TBT remains a lab measurement and never substitutes for field INP in normalization or reports.
+    reason: Official measurement semantics are reflected in separate typed records and focused normalization/UI tests.
+    verification: On 2026-12-27, controlled normalization and frontend tests passed; unknown or missing field values remain unavailable.
+    source: https://developers.google.com/speed/docs/insights/v5/about; backend/tests/performanceNormalization.test.js; frontend/src/tests/performance.test.jsx
+    updated_at: "2026-12-27"
+  - id: live-provider-access
+    status: unknown
+    claim: The configured deployment has enough Google quota and valid optional CrUX credentials for real measurements.
+    reason: Controlled fixtures cannot establish external quotas, merchant payment setup or free AI provider availability.
+    verification: Owner mock and Context Graph search were skipped because the CLI is signed out. Public PageSpeed endpoint discovery succeeded through Orbit; CrUX details came from official documentation. No login, workspace, upload or payment was created. Live checks are recorded separately in docs/PERFORMANCE_VERIFICATION.md.
+    source: https://developers.google.com/speed/docs/insights/rest/v5/pagespeedapi/runpagespeed; docs/PERFORMANCE_VERIFICATION.md
+    updated_at: "2026-12-27"
+fingerprints:
+  - id: local-approved-performance
+    date: "2026-12-27"
+    commit: "581d1a2e920dd5a7b3211256e66498b276d31690 (dirty working tree; approved performance changes plus preserved prior work)"
+    cli: "1.74.0"

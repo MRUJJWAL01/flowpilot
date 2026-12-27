@@ -5,7 +5,8 @@ import dotenv from 'dotenv'
 import pino from 'pino'
 import { z } from 'zod'
 
-dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true })
+const environmentFile = process.env.NODE_ENV === 'production' ? '.env.production' : '.env'
+dotenv.config({ path: fileURLToPath(new URL('../../' + environmentFile, import.meta.url)), quiet: true })
 const logs = pino({ name: 'flowpilot-config' })
 const integer = (fallback, min, max) => z.coerce.number().int().min(min).max(max).default(fallback)
 const boolean = (fallback) => z.enum(['true', 'false']).default(String(fallback)).transform((value) => value === 'true')
@@ -37,6 +38,7 @@ export const envSchema = z.object({
   FRONTEND_URL: origin.default('http://localhost:5173'),
   MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\/[^\s/]+(?:\/[^\s]*)?$/, 'Must be a MongoDB connection URI')
     .default('mongodb://127.0.0.1:27017/flowpilot'),
+  DNS_SERVERS: csv(z.string().refine(value => isIP(value) !== 0, 'Must be an IPv4 or IPv6 DNS server address')),
   JWT_ACCESS_SECRET: z.string().optional(),
   JWT_REFRESH_SECRET: z.string().optional(),
   JWT_ACCESS_EXPIRES_IN: duration('15m'),
@@ -70,6 +72,10 @@ export const envSchema = z.object({
   RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional(),
   RAZORPAY_PRO_PLAN_ID: z.string().trim().optional(), RAZORPAY_BUSINESS_PLAN_ID: z.string().trim().optional(),
   RAZORPAY_SUBSCRIPTION_TOTAL_COUNT: integer(12, 1, 100), RAZORPAY_CURRENCY: z.literal('INR').default('INR'),
+  PAGESPEED_ENABLED: boolean(true),
+  PAGESPEED_API_KEY: z.string().trim().optional(),
+  PAGESPEED_TIMEOUT_MS: integer(60000, 1000, 120000),
+  CRUX_API_KEY: z.string().trim().optional(),
   AI_PROVIDER: z.enum(['openrouter']).default('openrouter'),
   OPENROUTER_API_KEY: z.string().optional(),
   AI_API_KEY: z.string().optional(),
@@ -138,6 +144,7 @@ export function parseEnv(source) {
     frontendUrl: new URL(value.FRONTEND_URL).origin,
     frontendOrigins: [...new Set([new URL(value.FRONTEND_URL).origin, ...value.CORS_ORIGINS.map((item) => new URL(item).origin)])],
     mongoUri: value.MONGODB_URI,
+    dnsServers: value.DNS_SERVERS,
     jwt: { accessSecret: value.JWT_ACCESS_SECRET || randomBytes(32).toString('hex'),
       refreshSecret: value.JWT_REFRESH_SECRET || randomBytes(32).toString('hex'),
       accessExpiresIn: value.JWT_ACCESS_EXPIRES_IN, refreshExpiresIn: value.JWT_REFRESH_EXPIRES_IN,
@@ -156,6 +163,7 @@ export function parseEnv(source) {
     razorpay: { keyId: value.RAZORPAY_KEY_ID, keySecret: value.RAZORPAY_KEY_SECRET, webhookSecret: value.RAZORPAY_WEBHOOK_SECRET,
       plans: { PRO: value.RAZORPAY_PRO_PLAN_ID, BUSINESS: value.RAZORPAY_BUSINESS_PLAN_ID },
       totalCount: value.RAZORPAY_SUBSCRIPTION_TOTAL_COUNT, currency: value.RAZORPAY_CURRENCY },
+    pagespeed: { enabled: value.PAGESPEED_ENABLED, apiKey: value.PAGESPEED_API_KEY, timeoutMs: value.PAGESPEED_TIMEOUT_MS, cruxApiKey: value.CRUX_API_KEY },
     ai: { provider: value.AI_PROVIDER, apiKey: value.AI_API_KEY?.trim() || value.OPENROUTER_API_KEY?.trim(),
       model: value.AI_MODEL || value.OPENROUTER_MODEL, timeoutMs: value.AI_TIMEOUT_MS, maxRetries: value.AI_MAX_RETRIES },
     emailProvider: value.EMAIL_PROVIDER,

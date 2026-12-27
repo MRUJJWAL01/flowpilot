@@ -32,7 +32,7 @@ Authentication uses only User and RefreshSession models; billing adds the separa
 - backend/src/routes/index.js: authentication, user and administrator routers.
 - backend/server.js: additive required index creation before listening.
 - backend/src/middleware/validate.middleware.js: actionable schema messages with field paths; unexpected fields do not expose submitted values.
-- backend/.env.example: authentication settings without real secrets.
+- backend/.env and backend/.env.production: ignored local and production configuration. Example files were removed; hosting values are configured separately.
 - backend/package.json and backend/package-lock.json: administrator command and mongodb-memory-server development dependency.
 - backend/vitest.config.js: isolated MongoDB setup, test-only configuration and controlled suite execution.
 - backend/tests/foundation.test.js and backend/tests/error.test.js: compatibility with required signing configuration while preserving existing checks.
@@ -81,7 +81,7 @@ Updated frontend files:
 - src/components/layout/AppLayout.jsx: desktop/mobile account layout.
 - src/routes/AppRoutes.jsx and src/pages/NotFoundPage.jsx: implemented routes and appropriate recovery navigation.
 - src/providers/AppProviders.jsx and queryClient.js: authentication subscription, private-cache cleanup and retry policy.
-- src/config/env.js, src/index.css, .env.example, vite.config.js and public/favicon.svg: proxy configuration, design tokens, original brand icon, testing and build chunks.
+- src/config/env.js, src/index.css, vite.config.js and public/favicon.svg: proxy configuration, design tokens, original brand icon, testing and build chunks.
 - package.json/package-lock.json: frontend test script and development-only test dependencies.
 - README.md: frontend setup and architecture links.
 
@@ -142,3 +142,21 @@ Razorpay billing: providers/payment/razorpay.provider.js, services/billing/razor
 
 
 Website integration: backend/src/models/Website.js; backend/src/services/websites/{website.service.js,safeHttp.service.js,auditIntegration.js}; backend/src/controllers/website.controller.js; backend/src/routes/website.routes.js; backend/src/validators/website.validator.js. Frontend features/websites contains validated requests, forms/actions, listing and Details. Focused tests are backend/tests/{websites,safeHttp}.test.js and frontend/src/tests/websites.test.jsx. The real-site Chrome flow is backend/scripts/qa/websiteChecks.js via verifyFrontend.js --websites-only. Contract, schema approval and verification are in docs/{WEBSITES,WEBSITE_SCHEMA_PLAN,CORE_VERIFICATION}.md.
+
+## Audit resource and failure isolation
+
+Current changes and evidence are listed in FINAL_VERIFICATION.md. New runtime files: backend/src/services/audit/htmlAnalysis.service.js and htmlAnalysis.worker.js. Existing crawler/worker APIs and persistence models remain unchanged. Focused coverage is in tests/htmlAnalysis.test.js and scheduling.test.js. Local credential-free requests are saved in postman/collections/smoke.
+
+
+## Google performance
+
+- backend/src/models/auditPerformance.schema.js and AuditRun.js: approved optional typed fields and indexes.
+- backend/src/providers/performance/google.provider.js: fixed Google HTTP transport, DNS checks, request bounds and cooldowns.
+- backend/src/services/performance/: normalization, p75 assessment, independent claims, retries, cache and public serialization.
+- frontend/src/features/audit/{performance.schema.js,components/PerformanceResults.jsx}: validated lab/field results in the existing report.
+- backend/tests/{performanceNormalization,googleProvider,performanceLifecycle}.test.js and frontend/src/tests/performance.test.jsx: controlled measurements and lifecycle regressions.
+- backend/scripts/verifyPerformance.js, postman/collections/performance and postman/simulations/google-performance: repeatable local provider-failure and report-contract checks.
+- docs/PERFORMANCE_SCHEMA_PLAN.md and PERFORMANCE_VERIFICATION.md: approval, feature matrix, evidence and live-provider gates.
+
+
+Report comparison: frontend/src/features/audit/auditComparison.js and components/AuditHistoryComparison.jsx load existing owner report reads only when expanded, preserve version/source/strategy/unit compatibility and reuse the existing chart. Tests: frontend/src/tests/auditComparison.test.jsx plus severity ordering in audit.test.jsx. Password-reset verification remains in backend/tests/password.test.js and entrypoints.test.js; no replacement email provider was introduced.

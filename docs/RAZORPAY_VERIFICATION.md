@@ -1,6 +1,6 @@
 # Razorpay implementation and verification
 
-Recorded 2026-12-27. Local integration is implemented; genuine Razorpay Test Mode checkout and public webhook delivery remain unverified. No deployment, staging, commit or push was performed.
+Historical billing-focused verification recorded 2026-12-27; current integrated Website, worker and provider results supersede the old missing-integration statements below. See [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md). Local integration is implemented; genuine Razorpay Test Mode checkout and public webhook delivery remain unverified. No deployment, staging, commit or push was performed.
 
 ## Architecture and implementation
 

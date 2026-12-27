@@ -83,7 +83,7 @@ try {
     MOCK_PRO_PRICE_PAISA: '100000', MOCK_BUSINESS_PRICE_PAISA: '250000',
     API_RATE_LIMIT_MAX: '10000', AUTH_REGISTER_MAX: '10000', AUTH_LOGIN_MAX: '10000',
     AUTH_FORGOT_MAX: '10000', AUTH_RESET_MAX: '10000', AUTH_REFRESH_MAX: '10000', AUTH_CHANGE_MAX: '10000',
-    AUTH_ACCOUNT_COOLDOWN_MS: '1000', AUDIT_INTEGRATION_MODULE: '', SCHEDULER_ENABLED: 'true' }
+    AUTH_ACCOUNT_COOLDOWN_MS: '1000', AUDIT_INTEGRATION_MODULE: '', SCHEDULER_ENABLED: 'true', PAGESPEED_ENABLED: 'true' }
   const backend = start(process.execPath, ['server.js'], { cwd: join(root, 'backend'), env: childEnv })
   backend.stdout.on('data', (data) => { backendOutput += data })
   backend.stderr.on('data', (data) => { backendOutput += data })
@@ -278,6 +278,7 @@ try {
   await page.click('button', 'Sign out of all sessions')
   await page.click('button', 'Sign out everywhere')
   await Promise.all([page.heading('Sign in'), second.heading('Sign in')])
+  await waitUntil(async () => (await page.text()).includes('Signed out of all sessions.'), 'server logout-all confirmation')
   check((await page.text()).includes('Signed out of all sessions.'), 'Confirmed logout-all reaches the real backend and signs out both tabs')
   await page.navigate(origin + '/settings')
   await page.heading('Sign in')

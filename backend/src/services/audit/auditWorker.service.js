@@ -24,7 +24,7 @@ export async function orderedAuditCandidates(now = new Date(), limit = 100) {
     .sort({ createdAt: 1, _id: 1 }).limit(limit - high.length).lean() : []
   return [...high.map((run) => ({ ...run, jobPriority: 'high' })), ...ordinary.map((run) => ({ ...run, jobPriority: 'normal' }))]
 }
-export function createAuditWorker({ Website, request, onCompleted, ai }, { concurrency = env.jobs.concurrency } = {}) {
+export function createAuditWorker({ Website, request, onCompleted, ai, performance }, { concurrency = env.jobs.concurrency } = {}) {
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 100) throw new TypeError('Invalid audit worker concurrency')
   const controller = new AbortController()
   let stopping = false
@@ -55,17 +55,19 @@ export function createAuditWorker({ Website, request, onCompleted, ai }, { concu
         await expireExhaustedRuns()
         const audits = (await orderedAuditCandidates()).map((run) => ({ run, kind: 'audit' }))
         const analyses = ai ? (await ai.candidates()).map((run) => ({ run, kind: 'ai' })) : []
-        const candidates = [...audits, ...analyses].sort((a, b) =>
+        const measurements = performance ? (await performance.candidates()).map((run) => ({ run, kind: 'performance' })) : []
+        const candidates = [...audits, ...measurements, ...analyses].sort((a, b) =>
           Number(b.run.jobPriority === 'high') - Number(a.run.jobPriority === 'high') ||
           new Date(a.run.createdAt) - new Date(b.run.createdAt))
         let cursor = 0
         await Promise.all(Array.from({ length: concurrency }, async () => {
           while (!stopping && cursor < candidates.length) {
             const job = candidates[cursor++]
-            if (job.kind === 'ai') {
-              try { await ai.process(job.run._id, { signal: controller.signal }) }
-              catch (error) { logFailure('AI worker dispatch failed', error) }
-            } else await dispatch(job.run)
+            try {
+              if (job.kind === 'performance') await performance.process(job.run._id, { signal: controller.signal })
+              else if (job.kind === 'ai') await ai.process(job.run._id, { signal: controller.signal })
+              else await dispatch(job.run)
+            } catch (error) { logFailure('Background job failed; remaining jobs will continue', error) }
           }
         }))
       })().catch((error) => { logFailure('Audit worker polling failed', error) })

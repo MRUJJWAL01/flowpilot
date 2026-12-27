@@ -14,6 +14,21 @@ import { createApiRateLimiter } from '../src/middleware/rateLimit.middleware.js'
 import { ApiResponse } from '../src/utils/ApiResponse.js'
 
 describe('security and validation foundation', () => {
+  it('uses system DNS by default and accepts explicit IPv4/IPv6 resolvers', () => {
+    expect(parseEnv({}).dnsServers).toEqual([])
+    expect(parseEnv({DNS_SERVERS:' 1.1.1.1, 2606:4700:4700::1111,8.8.8.8 '}).dnsServers).toEqual(['1.1.1.1','2606:4700:4700::1111','8.8.8.8'])
+  })
+  it('rejects DNS hostnames, URLs, CIDRs and custom ports before startup', () => {
+    for(const value of ['dns.example.com','https://1.1.1.1','1.1.1.1/24','1.1.1.1:53'])expect(()=>parseEnv({DNS_SERVERS:value})).toThrow('DNS_SERVERS')
+  })
+
+  it('validates optional Google configuration without requiring provider keys at startup', () => {
+    expect(parseEnv({}).pagespeed).toEqual({enabled:true,apiKey:undefined,timeoutMs:60000,cruxApiKey:undefined})
+    expect(parseEnv({PAGESPEED_ENABLED:'false',PAGESPEED_TIMEOUT_MS:'120000'}).pagespeed.enabled).toBe(false)
+    expect(() => parseEnv({PAGESPEED_TIMEOUT_MS:'120001'})).toThrow('PAGESPEED_TIMEOUT_MS')
+    expect(() => parseEnv({PAGESPEED_ENABLED:'invalid'})).toThrow('PAGESPEED_ENABLED')
+  })
+
   it('permits only configured browser origins with credentials', async () => {
     const response = await request(app).get('/api/v1/health').set('Origin', env.frontendOrigins[0])
     expect(response.status).toBe(200)

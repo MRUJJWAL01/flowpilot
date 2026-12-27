@@ -1,6 +1,6 @@
 # Audit scheduling
 
-The scheduler uses one UTC node-cron task every minute and AuditRun persistence. A bounded worker checks queued work every five seconds. Website stores monitoring lifecycle and due dates; AI state remains embedded in AuditRun.
+The scheduler uses one UTC node-cron task every minute and AuditRun persistence. A bounded worker checks queued work every five seconds. Website stores monitoring lifecycle and due dates; AI and optional performance state remain embedded in AuditRun.
 
 ## Integration contract
 
@@ -37,8 +37,11 @@ A persistent Node.js process is required; serverless HTTP invocations cannot pro
 
 A completion callback receives audit ID, structured report, website ID and current AI entitlement. It queues eligible AI work only after report persistence. AI failures remain isolated from successful audits.
 
-Website Details mounts AuditPanel with server-loaded website settings and current entitlements. Initial pending schedules and queued/running runs poll; terminal report polling stops. Website lifecycle timestamp changes invalidate history/latest queries, covering subsequent scheduled jobs. Reports, website data and dashboard data refresh after completion.
+Website Details mounts AuditPanel with server-loaded website settings and current entitlements. Initial pending schedules and queued/running runs poll; polling continues while Google analysis is pending/processing, then stops at terminal state. Website lifecycle timestamp changes invalidate history/latest queries, covering subsequent scheduled jobs. Reports, website data and dashboard data refresh after completion.
 
 The older AUDIT_JOB_CONCURRENCY and AUDIT_MAX_RETRIES settings remain accepted for configuration compatibility. Background execution uses JOB_CONCURRENCY and JOB_MAX_ATTEMPTS instead.
 
 Scheduler API reference: [node-cron scheduling options](https://www.nodecron.com/scheduling-options.html).
+
+
+Google work uses the same worker concurrency budget and current Business ordering, with separate atomic performance claims, bounded attempts, Retry-After and leases. Successful crawl reports commit before Google calls. Crashed Google processing recovers its own phase and never repeats a completed crawl. AI discovery waits for terminal performance state. See AUDITS.md for configuration and data rules.

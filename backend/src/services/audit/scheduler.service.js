@@ -1,4 +1,5 @@
 import cron from 'node-cron'
+import { orderedPerformanceCandidates, processPerformance } from '../performance/performance.service.js'
 import { queueAIForAudit, orderedAICandidates, processAIAnalysis } from '../ai/ai.service.js'
 import { env } from '../../config/env.js'
 import { logs, logFailure } from '../../config/logger.js'
@@ -23,6 +24,7 @@ export async function startAuditBackgroundJobs() {
   const worker = createAuditWorker({ ...integration,
     onCompleted: async (event) => { await queueAIForAudit(event.auditId); await integration.onCompleted?.(event) },
     ai: { candidates: orderedAICandidates, process: processAIAnalysis },
+    performance: { candidates: orderedPerformanceCandidates, process: processPerformance },
   })
   let stopped = false
   let discovery

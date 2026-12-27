@@ -55,7 +55,7 @@ The console email provider does not deliver mail. Link output is off by default,
 
 Request logging allowlists method/path/status/duration/correlation ID and strips query strings. It excludes bodies, cookies and authorization/API-key headers. Structured redaction covers password hashes, reset/session hashes, current/new passwords, token fields, signing secrets and admin configuration. Provider/driver errors are classified without raw credential-bearing messages.
 
-.env and environment-specific secret files are ignored; .env.example contains no real values. Never commit JWT keys, database credentials, tokens, logs or dumps. All VITE_ variables are public browser configuration. Use protected server environment/secret management, least-privilege database accounts and restricted network access. Rotate exposed credentials.
+.env and .env.production contain private configuration and are ignored. No example environment files are maintained. Backend production configuration does not fall back to local .env values. Never commit JWT keys, database credentials, tokens, logs or dumps. All VITE_ variables are public browser configuration. Use protected server environment/secret management, least-privilege database accounts and restricted network access. Rotate exposed credentials.
 
 ## Tests and operational limits
 
@@ -65,9 +65,9 @@ Database uniqueness, TTL indexes, refresh/reset races, live authorization, role 
 
 Rate-limit stores currently live in process memory and are not shared across replicas. Production recovery mail, configured-host/Atlas deployment, multi-instance rate limiting and healthy signal-draining behavior on Windows remain unverified or incomplete. See docs/VERIFICATION.md for exact results.
 
-The pre-existing backend dependency audit reported 11 findings (3 moderate, 8 high), including the unused Cheerio/parser tree. No forced upgrades were applied. Recheck applicable advisories before crawling or deployment. The existing bcrypt native module now passes actual hashing/verification and CLI tests.
+The current production-only backend dependency audit reports 9 findings (8 high, 1 moderate) in the active Cheerio/parser tree. No compatible fixed Cheerio release is available; forcing the suggested old major or incompatible transitive versions was not applied. Untrusted parsing now runs outside the API event loop with explicit termination and V8 resource limits. This reduces availability exposure but does not clear the upstream advisories; review patched releases before production. bcrypt hashing/verification and CLI tests pass.
 
-## Required for future features
+## Website, billing and background controls
 
 Website HTTP requests validate canonical URLs and all DNS answers, reject private/reserved/loopback/link-local/metadata IPv4 and IPv6 (including mapped addresses), pin a validated address to each connection and revalidate every redirect. Default ports only, verified TLS, no pooled DNS reuse, encoded/decoded size caps, overall deadlines and a global eight-request concurrency bound limit resources. Robots restrictions are checked before page requests. No arbitrary client headers, application tokens or cookies are sent.
 
@@ -75,9 +75,9 @@ Mock billing uses authenticated local completion. Razorpay Test Mode adds a sign
 
 AI must treat crawled content as untrusted, isolate instructions from website data, validate provider outputs and prevent prompt injection from exposing credentials or invoking privileged operations. The backend OpenRouter integration validates structured recommendations, grounds references in saved findings and renders output as text; these controls limit exposure but do not prove every recommendation correct.
 
-Persistent jobs need leases, bounded work, priority, retries/backoff, recovery and idempotency. No jobs run; storage cannot make a sleeping/stopped backend execute work.
+Persistent jobs use leases, bounded work, Business priority, retries/backoff, crash recovery and idempotency. A failed job cannot stop the remaining jobs in the poll. Storage cannot make a sleeping/stopped backend execute work.
 
-Website-domain ownership and atomic subscription-limit enforcement must accompany website creation. Core billing ownership and entitlement policy are implemented; website reconciliation is not.
+Website creation/resume enforces atomic per-owner subscription limits. Downgrades pause excess active sites without deleting records or history. Domain ownership verification is outside the current scope; registration validates public accessibility and safe network targets.
 
 ## Browser authentication controls
 
@@ -105,15 +105,15 @@ Plans, prices, outcomes and entitlements are resolved by trusted server code. Th
 
 A unique subscription userId index prevents conflicting records. A unique provider/providerEventId index binds request keys to user/command and typed payload hashes. State changes, checkout outcome consumption and durable response receipts share a transaction; subscription revisions reject stale successful completions. Receipts store no arbitrary event JSON, card numbers, CVV or credentials. Sensitive responses disable caching, and logs omit bodies, headers and signing/payment secrets.
 
-Billing writes fail safely with 503 on standalone MongoDB. Query-client mutation retries are disabled; an explicit retry uses the existing in-memory command key. Successful receipt replay does not reapply a later-superseded subscription change. Paid mock access expires without renewal; expired/non-active paid state receives Free entitlements. Real gateway verification, recurring billing, receipt retention/archival and future website/scheduler reconciliation remain outside the core implementation.
+Billing writes fail safely with 503 on standalone MongoDB. Query-client mutation retries are disabled; an explicit retry uses the existing in-memory command key. Successful receipt replay does not reapply a later-superseded subscription change. Paid mock access expires without renewal; expired/non-active paid state receives Free entitlements. Actual gateway delivery remains merchant-specific manual verification. Recurring Test Mode state synchronization and website/scheduler reconciliation are implemented; receipt retention/archival remains a future operational policy.
 
-## Audit controls and pending integration
+## Audit controls
 
 Audit read routes require live authentication and server-loaded website ownership, validate IDs/pagination and suppress caching. Reports are additionally filtered by userId, websiteId and auditId. Missing website integration fails with an explicit 503 rather than accepting client ownership claims. Execution checks active users and websites, uses atomic claims and fences finalization with a private token; that token is redacted and excluded from public serialization.
 
 Crawled HTML is untrusted. Cheerio does not execute scripts or fetch referenced assets. Reports and frontend text remain bounded/escaped; raw HTML is not persisted. The built-in transport is centralized across registration, pages, redirects, robots and sitemap requests. Safe URL validation is not domain ownership verification or proof that a target can never change its content.
 
-The actual network utility is not present, so transport SSRF safety and live external audits have not been established. Fixture transport tests validate crawler decisions without making external requests. The report UI component is tested independently; Website Details integration and actual website ownership storage are pending the supplied implementation. No background scheduler, PageSpeed call, JavaScript rendering or accessibility certification is claimed.
+The built-in network utility, Website ownership storage, Website Details and scheduler are integrated. Controlled transport tests and actual public-site audits are recorded separately in docs/FINAL_VERIFICATION.md. Google performance calls are now isolated as described below. FlowPilot itself does not execute website JavaScript or claim accessibility certification.
 
 ## Background audit execution
 
@@ -121,7 +121,7 @@ The manual audit endpoint requires live authentication, owner validation, CSRF v
 
 Worker concurrency, total attempts, exponential retry delay and a 150-second execution lease are bounded. Only the active execution token can finalize a report; tokens are never returned to browsers. Disabled accounts and paused/deleted websites are rejected at dispatch and final persistence. No network crawl occurs in HTTP handlers or database transactions. Completion integrations cannot invalidate a saved report.
 
-The existing safe HTTP implementation remains mandatory and has not been supplied or verified. No unrestricted network fallback is provided. A credential-like value was removed from .env.example; rotate it with its provider if it was valid. Local .env files were not read or modified.
+All crawler requests use the implemented safe HTTP adapter; no unrestricted fallback is provided. Existing credentials are preserved and never printed. Rotate any credential previously exposed outside private configuration.
 
 ## AI data and administrative controls
 
@@ -147,3 +147,26 @@ Local tests use fake credentials, mocked SDK state and a controlled HTTP server.
 
 
 Website create/update validation is authenticated and rate limited to 20 expensive requests per owner per minute per process. Create keys are unique per owner and preserve original receipts; duplicate normalized URLs are unique among active/paused records. Capacity changes use transactions and a conditional owner write. Archive does not remove reports or receipt history. Distributed rate limits and global multi-instance request quotas remain future infrastructure controls.
+
+## Untrusted parser isolation
+
+Crawled HTML is analyzed only in disposable Node workers. A five-second parent timer terminates stalled analysis; AbortSignal cancellation also terminates it. Per-worker V8 limits are 64 MiB old generation, 16 MiB young generation and a 4 MiB stack. These limits do not cap total process resident memory, native allocations or aggregate multi-instance usage. Page/body and job concurrency bounds still apply. The parent waits for worker termination before releasing concurrency. Worker errors expose only sanitized failure codes/messages, with no raw HTML or parser stack. An unauditable homepage fails the run; internal-page failures remain explicit in report coverage.
+
+The dependency advisories remain tracked: [parse5](https://github.com/advisories/GHSA-wp8c-jm64-5g84) and [domutils](https://github.com/advisories/GHSA-42h4-gpjh-8xhf). Parser isolation is a mitigation, not a sandbox against arbitrary native-code compromise or a substitute for dependency updates.
+
+
+## Google performance integration
+
+Only authenticated owners can read the additive performance results through existing audit endpoints. Current account, website ownership/status, plan capacity and registered URL are rechecked around provider processing. No client-provided Google report or permission is trusted. Approved typed schemas bound metrics/findings and reject non-finite measurements; raw provider JSON, screenshots and HTML are not persisted in performance fields.
+
+Outbound Google hosts are fixed and HTTPS certificate validation remains enabled. Target URLs must pass the existing public URL/DNS restrictions before each Google call. Google performs its own remote page fetch; this does not route an unrestricted target request through the FlowPilot backend. No user cookies, bearer tokens or account data are forwarded to Google. The registered public homepage URL is shared with Google, so users should avoid sensitive URL paths or query data. Redirected Lighthouse destinations are normalized before storage.
+
+Backend-only API keys are optional for PageSpeed and required only for direct CrUX fallback. Keys are redacted from structured logs and excluded from report serialization, frontend variables and AI input. Provider bodies/errors are sanitized; provider strings render as plain React text. AI receives minimized performance facts rather than Google instructions or raw response payloads.
+
+Atomic private leases fence concurrent and obsolete writers. Successful device data survives retries; attempt, timeout, response-size, queue-concurrency and cooldown bounds limit cost and resource exhaustion. Limits are per process; aggregate quotas need coordination before horizontal scaling. Provider availability and missing field data never invalidate saved HTML reports. Existing parser dependency advisories and production email/hosting limitations remain open.
+
+
+Demo preparation uses normal registration/login and a regular USER role. Verification sessions are logged out afterward. Private demo credentials remain outside the repository; existing configured credentials are preserved. No paid entitlement is granted by directly editing subscription state. Hosted access and payment demonstrations require the normal authorization and verified provider flow.
+
+
+DNS_SERVERS is an explicit process-local resolver override, empty by default and validated as DNS IP addresses. It applies before MongoDB SRV/TXT resolution and does not alter operating-system DNS, TLS certificate verification or website SSRF checks. Use approved resolvers in managed environments; configured server counts, not credentials or database URLs, are logged.

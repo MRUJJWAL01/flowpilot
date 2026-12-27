@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { initialPerformance } from '../performance/performance.service.js'
 import mongoose from 'mongoose'
 import { z } from 'zod'
 import { AuditRun } from '../../models/AuditRun.js'
@@ -80,7 +81,7 @@ export async function executeAuditRun(userId, auditId, { Website, request, signa
       if (!current.eligible) throw new ApiError(409, 'The website plan or schedule changed during the audit', 'WEBSITE_CHANGED')
       const result = await AuditRun.findOneAndUpdate({ _id: auditId, userId, status: 'RUNNING',
         executionToken: run.executionToken, leaseExpiresAt: { $gt: new Date() } },
-      { $set: { ...report, status: 'COMPLETED', completedAt,
+      { $set: { ...report, performance: initialPerformance(website.url, completedAt), status: 'COMPLETED', completedAt,
         durationMs: Math.max(0, completedAt.getTime() - new Date(run.startedAt).getTime()), retryable: false },
         $unset: { executionToken: '', leaseExpiresAt: '', errorMessage: '', failureCode: '' } },
       { session, returnDocument: 'after', runValidators: true }).lean()

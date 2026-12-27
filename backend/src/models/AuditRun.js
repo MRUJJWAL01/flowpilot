@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { auditPerformanceSchema } from './auditPerformance.schema.js'
 import { auditAISchema } from './auditAI.schema.js'
 import { AUDIT_STATUS, AUDIT_CATEGORIES, AUDIT_LIMITS } from '../constants/audit.js'
 
@@ -69,8 +70,9 @@ const schema = new mongoose.Schema({
   executionToken: { type: String, select: false, maxlength: 64 },
   leaseExpiresAt: Date,
   ai: { type: auditAISchema, default: undefined },
+  performance: { type: auditPerformanceSchema, default: undefined },
 }, { timestamps: true, strict: 'throw', versionKey: false,
-  toJSON: { transform: (_document, value) => { delete value.executionToken; if (value.ai) { delete value.ai.executionToken; delete value.ai.retryKeys }; return value } } })
+  toJSON: { transform: (_document, value) => { delete value.executionToken; if (value.performance) { delete value.performance.executionToken; delete value.performance.leaseExpiresAt }; if (value.ai) { delete value.ai.executionToken; delete value.ai.retryKeys }; return value } } })
 schema.index({ runKey: 1 }, { unique: true })
 schema.index({ websiteId: 1 }, { unique: true, name: 'one_active_audit_per_website',
   partialFilterExpression: { status: { $in: ['QUEUED', 'RUNNING'] } } })
@@ -79,4 +81,6 @@ schema.index({ status: 1, leaseExpiresAt: 1 })
 schema.index({ 'ai.status': 1, 'ai.nextAttemptAt': 1, 'ai.leaseExpiresAt': 1 })
 schema.index({ userId: 1, 'ai.retryKeys': 1 }, { unique: true, name: 'unique_ai_retry_key_per_owner',
   partialFilterExpression: { 'ai.retryKeys.0': { $exists: true } } })
+schema.index({ 'performance.status': 1, 'performance.nextAttemptAt': 1, 'performance.leaseExpiresAt': 1 })
+schema.index({ userId: 1, websiteId: 1, 'performance.requestedUrl': 1, 'performance.completedAt': -1 })
 export const AuditRun = mongoose.models.AuditRun || mongoose.model('AuditRun', schema)

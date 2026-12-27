@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { performanceSchema } from "./performance.schema.js";
 import { apiClient, ApiClientError } from "../../api/apiClient.js";
 import { logs } from "../../utils/logs.js";
 
@@ -49,6 +50,7 @@ const metrics = z.object({
   compression: z.string().optional(),
 });
 const report = summary.extend({
+  performance: performanceSchema.nullable().optional(),
   report: z
     .object({
       websiteUrl: z.string(),

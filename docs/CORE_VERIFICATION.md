@@ -1,5 +1,9 @@
 # Core feature verification
 
+Current Google integration and verification: [PERFORMANCE_VERIFICATION.md](PERFORMANCE_VERIFICATION.md). Earlier evidence below is retained in its original context.
+
+Historical core-integration review. The current final review, parser/job fixes and rerun evidence are in [FINAL_VERIFICATION.md](FINAL_VERIFICATION.md).
+
 Date: 2026-12-27 (Asia/Calcutta). Local changes only; no staging, commit, push, database reset or deployment.
 
 ## Repository baseline
