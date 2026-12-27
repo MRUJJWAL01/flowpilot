@@ -70,7 +70,7 @@ flowpilot/
   SECURITY.md
 ```
 
-Routes define HTTP policy; controllers translate requests/responses; services own business rules; Mongoose models own persistence and indexes. app.js does not bind a port, connect to MongoDB on import or start jobs. Its first database-dependent HTTP request initializes MongoDB and required authentication, billing and audit indexes through a shared startup promise. server.js awaits the same initialization before opening its persistent listener. Liveness stays independent of MongoDB; failed initialization returns a sanitized 503 and a later request can try again. Startup fails if index creation fails; syncIndexes or automatic index removal is not used.
+Routes define HTTP policy; controllers translate requests/responses; services own business rules; Mongoose models own persistence and indexes. app.js does not bind a port, connect to MongoDB on import or start jobs. Its first database-dependent HTTP request initializes MongoDB through a shared startup promise and global connection cache. Production skips index writes by default; create required indexes through npm run db:indexes before accepting traffic. server.js awaits the same initialization before opening its persistent listener. Liveness stays independent of MongoDB; failed initialization returns a sanitized 503 and a later request can try again. Local startup ensures indexes by default and fails on index errors; syncIndexes or automatic index removal is not used.
 
 ## Stack and prerequisites
 
@@ -123,7 +123,8 @@ Key backend settings:
 | EMAIL_PROVIDER / ALLOW_CONSOLE_RESET_LINKS | console / false |
 | ADMIN_NAME / ADMIN_EMAIL / ADMIN_PASSWORD | Optional for normal startup; required by admin:create |
 | CORS_ORIGINS | Additional exact HTTP(S) browser origins |
-| TRUST_PROXY | Empty/false/0: direct; 1/true: one hop; explicit proxy IPs/CIDRs also supported. Vercel: 1 |
+| TRUST_PROXY | Empty: one hop in production, false locally. 1/true: one hop; false/0 or IP/CIDR CSV outside Vercel. VERCEL=1 enforces one hop |
+| DB_ENSURE_INDEXES | Empty: false in production, true locally. Explicit true enables startup index creation; db:indexes initializes them separately |
 | AUTH_* rate-limit settings | See docs/AUTHENTICATION.md |
 | LOG_LEVEL | info |
 | TEST_MONGODB_URI | Optional dedicated loopback database with a flowpilot_test_ name |
@@ -172,7 +173,7 @@ mongosh "mongodb://127.0.0.1:27018/admin" --eval "rs.initiate({_id:'flowpilot-de
 
 Set MONGODB_URI=mongodb://127.0.0.1:27018/flowpilot?replicaSet=flowpilot-dev in backend/.env and keep mongod running. This uses a separate development directory and port; use the existing replica-set URI instead if one is already configured. Do not reinitialize an existing database.
 
-The backend needs permission to create the declared collections and indexes. User email uniqueness and session TTL/revocation indexes must exist before accepting HTTP traffic. Authentication and Free reads support standalone MongoDB. Website lifecycle, background audit and billing writes require a MongoDB replica set (a local single-node replica set or Atlas) for atomic subscription/event transactions; standalone writes return an actionable 503.
+Before first production traffic and after declared index changes, run node --env-file=.env.production scripts/ensureIndexes.js from backend with the reviewed target database configuration. The equivalent npm run db:indexes uses hosting-supplied variables; set NODE_ENV=production explicitly when selecting the production file. The command adds required indexes without dropping existing ones. DB_ENSURE_INDEXES=true opts into startup index creation; production defaults to false to keep these operations out of cold requests. The administrative command needs permission to create the declared collections and indexes. User email uniqueness and session TTL/revocation indexes must exist before accepting HTTP traffic. Authentication and Free reads support standalone MongoDB. Website lifecycle, background audit and billing writes require a MongoDB replica set (a local single-node replica set or Atlas) for atomic subscription/event transactions; standalone writes return an actionable 503.
 
 ## Run independently
 

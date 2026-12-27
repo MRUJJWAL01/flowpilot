@@ -4,6 +4,8 @@ import { ApiError } from '../utils/ApiError.js'
 
 export function createApiRateLimiter(options = {}) {
   return rateLimit({
+    // Express resolves bounded X-Forwarded-For; RFC Forwarded is intentionally not an identity source.
+    validate: { forwardedHeader: false },
     windowMs: env.rateLimit.windowMs,
     limit: env.rateLimit.max,
     standardHeaders: 'draft-8',

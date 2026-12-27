@@ -6,7 +6,7 @@ import { loadAuditIntegration } from '../src/services/audit/integration.service.
 import { discoverDueAudits } from '../src/services/audit/auditQueue.service.js'
 import { createAuditWorker } from '../src/services/audit/auditWorker.service.js'
 
-vi.mock('../src/config/env.js', () => ({ env: { nodeEnv: 'development', jobs: { enabled: true, concurrency: 2 } } }))
+vi.mock('../src/config/env.js', () => ({ env: { nodeEnv: 'development', database: { ensureIndexes: true }, jobs: { enabled: true, concurrency: 2 } } }))
 vi.mock('node-cron', () => ({ default: { schedule: vi.fn() } }))
 vi.mock('../src/services/audit/integration.service.js', () => ({ loadAuditIntegration: vi.fn(), assertSchedulingSchema: vi.fn() }))
 vi.mock('../src/services/audit/auditQueue.service.js', () => ({ discoverDueAudits: vi.fn() }))
@@ -17,11 +17,13 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   env.nodeEnv = 'development'
+  env.database.ensureIndexes = true
   env.jobs.enabled = true
 })
 afterEach(() => { vi.useRealTimers() })
 describe('scheduler startup and shutdown', () => {
-  it('creates one UTC cron task, polls the worker and stops timers before shutdown', async () => {
+  it.each([true, false])('creates one UTC task and respects ensureIndexes=%s before shutdown', async (ensureIndexes) => {
+    env.database.ensureIndexes = ensureIndexes
     const task = { stop: vi.fn(), destroy: vi.fn() }
     const worker = { tick: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }
     cron.schedule.mockReturnValue(task)
@@ -29,6 +31,8 @@ describe('scheduler startup and shutdown', () => {
     loadAuditIntegration.mockResolvedValue({ Website: { createIndexes: vi.fn().mockResolvedValue(undefined) }, request: vi.fn() })
     discoverDueAudits.mockResolvedValue({})
     const runtime = await startAuditBackgroundJobs()
+    const integration = await loadAuditIntegration.mock.results[0].value
+    expect(integration.Website.createIndexes).toHaveBeenCalledTimes(ensureIndexes ? 1 : 0)
     expect(cron.schedule).toHaveBeenCalledWith('* * * * *', expect.any(Function), { timezone: 'UTC', noOverlap: true })
     expect(worker.tick).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(5000)

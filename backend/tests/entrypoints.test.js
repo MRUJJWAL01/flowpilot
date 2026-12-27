@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { testMongoUri, useTestDatabase } from './helpers/database.js'
 import { account, testPassword, uniqueEmail } from './helpers/auth.js'
 import { User } from '../src/models/User.js'
+import { AuditRun } from '../src/models/AuditRun.js'
 
 function childEnvironment(extra = {}) {
   return { ...process.env, NODE_ENV: 'development', MONGODB_URI: testMongoUri,
@@ -16,6 +17,22 @@ function childEnvironment(extra = {}) {
 const cwd = new URL('../', import.meta.url)
 describe.skipIf(!testMongoUri)('real backend entry points on an isolated database', () => {
   useTestDatabase()
+  it('initializes production indexes additively through the repeatable administrative CLI', async () => {
+    const previous = await User.collection.indexes()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const child = spawnSync(process.execPath, ['scripts/ensureIndexes.js'], {
+        cwd, env: childEnvironment({ NODE_ENV: 'production', FRONTEND_URL: 'https://app.example.com',
+          AUTH_COOKIE_SECURE: 'true', DB_ENSURE_INDEXES: 'false' }),
+        encoding: 'utf8', timeout: 15000, windowsHide: true,
+      })
+      expect(child.status).toBe(0)
+      expect(child.stdout + child.stderr).toContain('Required database indexes initialized')
+      expect(child.stdout + child.stderr).not.toContain(testMongoUri)
+    }
+    expect(await User.collection.indexes()).toEqual(expect.arrayContaining(previous))
+    expect((await User.collection.indexes()).some(index => index.key.email === 1 && index.unique)).toBe(true)
+    expect((await AuditRun.collection.indexes()).some(index => index.key.runKey === 1 && index.unique)).toBe(true)
+  }, 30000)
   it('creates an administrator through the CLI without leaking credentials', async () => {
     const email = uniqueEmail()
     const child = spawnSync(process.execPath, ['scripts/createAdmin.js'], {

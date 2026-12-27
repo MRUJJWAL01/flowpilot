@@ -9,6 +9,7 @@
     "start": "node --env-file-if-exists=.env.production server.js",
     "lint": "eslint .",
     "admin:create": "node scripts/createAdmin.js",
+    "db:indexes": "node scripts/ensureIndexes.js",
     "audit:run": "node scripts/runAudit.js",
     "demo:seed": "node scripts/seedDemo.js",
     "billing:plans": "node scripts/validateBillingPlans.js"

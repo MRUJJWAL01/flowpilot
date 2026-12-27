@@ -12,10 +12,30 @@ const production = { NODE_ENV: 'production', FRONTEND_URL: 'https://app.example.
   AUTH_COOKIE_SECURE: 'true' }
 
 describe('proxy environment configuration', () => {
-  it('keeps empty and explicit false modes untrusted', () => {
-    for (const value of [undefined, '', '  ', '0', 'false', ' FALSE ']) {
+  it('defaults production to one hop and direct development/test connections to false', () => {
+    for (const value of [undefined, '', '  ']) {
+      expect(parseEnv({ ...production, TRUST_PROXY: value }).trustProxy).toBe(1)
+      expect(parseEnv({ NODE_ENV: 'test', TRUST_PROXY: value }).trustProxy).toBe(false)
+    }
+  })
+  it('enforces one hop on Vercel even when an old false value remains configured', () => {
+    for (const value of [undefined, '', 'false', '0', '1', 'true']) {
+      const config = parseEnv({ ...production, VERCEL: '1', TRUST_PROXY: value })
+      expect(config.trustProxy).toBe(1)
+      expect(config.proxySource).toBe('vercel')
+    }
+    expect(() => parseEnv({ ...production, VERCEL: '1', TRUST_PROXY: 'invalid' })).toThrow('TRUST_PROXY')
+  })
+  it('allows explicit direct mode outside Vercel', () => {
+    for (const value of ['0', 'false', ' FALSE ']) {
       expect(parseEnv({ ...production, TRUST_PROXY: value }).trustProxy).toBe(false)
     }
+  })
+  it('defaults index initialization off in production and permits an explicit override', () => {
+    expect(parseEnv(production).database.ensureIndexes).toBe(false)
+    expect(parseEnv({ NODE_ENV: 'test' }).database.ensureIndexes).toBe(true)
+    expect(parseEnv({ ...production, DB_ENSURE_INDEXES: 'true' }).database.ensureIndexes).toBe(true)
+    expect(() => parseEnv({ ...production, DB_ENSURE_INDEXES: 'invalid' })).toThrow('DB_ENSURE_INDEXES')
   })
   it('maps one and true to exactly one proxy hop in production', () => {
     for (const value of ['1', 'true', ' TRUE ', ' 1 ']) {
@@ -35,7 +55,7 @@ describe('proxy environment configuration', () => {
 
 function fixture(createLimiter) {
   const app = express()
-  app.set('trust proxy', parseEnv({ ...production, TRUST_PROXY: '1' }).trustProxy)
+  app.set('trust proxy', parseEnv(production).trustProxy)
   app.use(requestId, createLimiter({ limit: 1, windowMs: 60000 }))
   app.get('/', (req, res) => res.json({ ip: req.ip }))
   app.use(errorHandler)
@@ -59,6 +79,23 @@ for (const [name, createLimiter] of [['API', createApiRateLimiter], ['authentica
         .set('Forwarded', 'for=203.0.113.11;proto=https')
       expect(anotherClient.status).toBe(200)
       expect(errors).not.toHaveBeenCalled()
+    })
+    it('ignores Forwarded when Express resolves the socket IP, while still enforcing the quota', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const app = fixture(createLimiter)
+      const first = await request(app).get('/').set('Forwarded', 'for=198.51.100.1;proto=https')
+      expect(first.status).toBe(200)
+      const second = await request(app).get('/').set('Forwarded', 'for=198.51.100.2;proto=https')
+        .set('X-Forwarded-For', first.body.ip)
+      expect(second.status).toBe(429)
+      expect(errors).not.toHaveBeenCalled()
+    })
+    it('keeps the unexpected X-Forwarded-For validation enabled in direct mode', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const app = fixture(createLimiter)
+      app.set('trust proxy', false)
+      expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.1')).status).toBe(200)
+      expect(errors.mock.calls.some(([error]) => error.code === 'ERR_ERL_UNEXPECTED_X_FORWARDED_FOR')).toBe(true)
     })
     it('retains the default IPv6 subnet protection', async () => {
       const errors = vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -19,7 +19,7 @@ export function createApp({ initialize = env.nodeEnv === 'test' ? undefined : in
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', env.trustProxy)
-  if (env.nodeEnv !== 'test') logs.info({ trustProxy: env.trustProxy }, 'HTTP proxy trust configured')
+  if (env.nodeEnv !== 'test') logs.info({ trustProxy: env.trustProxy, source: env.proxySource }, 'HTTP proxy trust configured')
   app.use(requestId)
   app.use(pinoHttp({
     logger: logs,

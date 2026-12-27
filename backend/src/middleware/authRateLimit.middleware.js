@@ -5,6 +5,8 @@ import { ApiError } from '../utils/ApiError.js'
 
 export function createAuthRateLimiter({ limit, windowMs = authConfig.rateLimit.windowMs, keyGenerator, skipSuccessfulRequests = false } = {}) {
   return rateLimit({
+    // Express resolves bounded X-Forwarded-For; RFC Forwarded is intentionally not an identity source.
+    validate: { forwardedHeader: false },
     windowMs, limit, standardHeaders: 'draft-8', legacyHeaders: false, skipSuccessfulRequests,
     ...(keyGenerator ? { keyGenerator } : {}),
     handler: (req, res, next) => next(new ApiError(429, 'Too many attempts. Please try again later.', 'RATE_LIMIT_EXCEEDED')),

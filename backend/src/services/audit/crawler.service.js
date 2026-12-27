@@ -97,8 +97,11 @@ export async function crawlWebsite(websiteUrl, { request, signal, maxPages = Mat
         parser: robotsParser(robotsUrl, 'User-agent: *\nAllow: /'), evidence: 'HTTP ' + response.statusCode }
       if ([401, 403].includes(response.statusCode)) throw new AuditError('CRAWLER_BLOCKED', 'The website restricts access to crawler configuration')
       if (response.statusCode !== 200) throw new AuditError('ROBOTS_UNAVAILABLE', 'Crawler configuration could not be checked', true)
-      if (/text\/html/i.test(response.headers?.['content-type'] || '') || /<(?:!doctype\s+html|html|head|body)\b/i.test(response.body.toString('utf8', 0, 2048))) throw new AuditError('ROBOTS_UNREADABLE', 'Crawler configuration returned unsupported content')
-      return { available: true, parser: robotsParser(robotsUrl, response.body.toString('utf8')), evidence: 'HTTP 200' }
+      const text = response.body.toString('utf8')
+      const html = /text\/html/i.test(response.headers?.['content-type'] || '') || /<(?:!doctype\s+html|html|head|body)\b/i.test(text)
+      if (html) logs.info('Parsing applicable robots rules from an HTML fallback response')
+      return { available: !html, parser: robotsParser(robotsUrl, text),
+        evidence: html ? 'HTTP 200 returned HTML instead of a robots.txt file' : 'HTTP 200' }
     })())
     return policies.get(url.origin)
   }

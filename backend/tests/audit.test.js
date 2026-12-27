@@ -123,9 +123,22 @@ describe('HTML audit analysis and bounded crawling', () => {
     const failing = transport({ 'https://audit.example/robots.txt': Object.assign(new Error('private-dns-detail'), { code: 'ENOTFOUND' }) })
     await expect(executeWebsiteAudit('https://audit.example/', { request: failing, politenessMs: 0 })).rejects.toMatchObject({ code: 'DNS_FAILURE', message: 'The website address could not be resolved' })
   })
-  it('does not treat an untyped HTML crawler challenge as an allow-all robots policy', async () => {
-    const request = transport({ 'https://audit.example/robots.txt': response('<html><body>Access restricted</body></html>', { headers: {} }) })
-    await expect(executeWebsiteAudit('https://audit.example/', { request, politenessMs: 0 })).rejects.toMatchObject({ code: 'ROBOTS_UNREADABLE' })
+  it('audits a public SPA with an HTML robots fallback and reports the missing robots file', async () => {
+    const request = transport({ 'https://audit.example/robots.txt': response('<!doctype html><html><body><div id="root"></div></body></html>') })
+    const result = await executeWebsiteAudit('https://audit.example/', { request, politenessMs: 0, maxPages: 1 })
+    expect(result.report.successfulPages).toBe(1)
+    const robots = result.crawledPages[0].checks.find(item => item.code === 'ROBOTS_AVAILABLE')
+    expect(robots.status).toBe('FAILED')
+    expect(robots.evidence).toContain('HTML instead of a robots.txt file')
+  })
+  it('enforces parseable robots denial even when the body also contains invalid HTML lines', async () => {
+    const request = transport({ 'https://audit.example/robots.txt': response('<html>\nUser-agent: *\nDisallow: /\n</html>') })
+    await expect(executeWebsiteAudit('https://audit.example/', { request, politenessMs: 0 })).rejects.toMatchObject({ code: 'ROBOTS_RESTRICTED' })
+    expect(request).toHaveBeenCalledOnce()
+  })
+  it.each([401, 403])('keeps explicit HTML crawler challenges blocked with HTTP %s', async statusCode => {
+    const request = transport({ 'https://audit.example/robots.txt': response('<html><body>Access restricted</body></html>', { statusCode }) })
+    await expect(executeWebsiteAudit('https://audit.example/', { request, politenessMs: 0 })).rejects.toMatchObject({ code: 'CRAWLER_BLOCKED' })
     expect(request).toHaveBeenCalledOnce()
   })
   it('requires the safe transport adapter instead of silently falling back to unrestricted HTTP', async () => {

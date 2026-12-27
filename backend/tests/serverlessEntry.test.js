@@ -21,7 +21,7 @@ describe.skipIf(!testMongoUri)('direct Express export with real isolated MongoDB
     const child = spawn(process.execPath, ['--input-type=module', '-e', source], {
       cwd: new URL('../', import.meta.url), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, NODE_ENV: 'production', VERCEL: '1', PORT: String(port), MONGODB_URI: testMongoUri,
-        FRONTEND_URL: frontendOrigin, CORS_ORIGINS: '', TRUST_PROXY: '1', AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAME_SITE: 'none',
+        FRONTEND_URL: frontendOrigin, CORS_ORIGINS: '', TRUST_PROXY: 'false', DB_ENSURE_INDEXES: 'false', AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAME_SITE: 'none',
         ALLOW_CONSOLE_RESET_LINKS: 'false', BCRYPT_ROUNDS: '10', LOG_LEVEL: 'info', BILLING_PROVIDER: 'mock',
         JWT_ACCESS_SECRET: randomBytes(32).toString('hex'), JWT_REFRESH_SECRET: randomBytes(32).toString('hex') },
     })
@@ -62,6 +62,10 @@ describe.skipIf(!testMongoUri)('direct Express export with real isolated MongoDB
       expect(output).not.toContain('Audit scheduler and worker started')
       expect(output).not.toContain(testPassword)
       expect(output).not.toContain('ERR_ERL_')
+      expect(output).toContain('HTTP proxy trust configured')
+      expect(output).toContain('"trustProxy":1')
+      expect(output).toContain('"ensureIndexes":false')
+      expect(output).not.toContain('indexes verified')
     } finally {
       if (child.exitCode === null) { const exited = once(child, 'exit'); child.kill('SIGTERM'); await exited }
     }

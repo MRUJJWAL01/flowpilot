@@ -36,6 +36,33 @@ describe('database DNS initialization',()=>{
     expect(logFailure).toHaveBeenCalledWith('MongoDB initialization failed',failure)
     await expect(connectDatabase()).resolves.toBe(mongoose.connection)
   })
+  it('reuses the global pending promise across module reloads', async()=>{
+    let release
+    connect.mockReturnValue(new Promise(resolve=>{release=resolve}))
+    const pending=connectDatabase()
+    vi.resetModules()
+    const reloaded=await import('../src/config/database.js')
+    const second=reloaded.connectDatabase()
+    expect(connect).toHaveBeenCalledTimes(1)
+    release(mongoose)
+    await Promise.all([pending,second])
+  })
+  it('reuses a ready connection across module reloads without adding listeners', async()=>{
+    await connectDatabase()
+    const ready=vi.spyOn(mongoose.connection,'readyState','get').mockReturnValue(1)
+    const listenerCount=mongoose.connection.listenerCount('connected')
+    vi.resetModules()
+    const reloaded=await import('../src/config/database.js')
+    await expect(reloaded.connectDatabase()).resolves.toBe(mongoose.connection)
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(mongoose.connection.listenerCount('connected')).toBe(listenerCount)
+    ready.mockRestore()
+  })
+  it('disables automatic collection and index creation on production connections', async()=>{
+    configuration.nodeEnv='production'
+    await connectDatabase()
+    expect(connect).toHaveBeenCalledWith(configuration.mongoUri,expect.objectContaining({autoIndex:false,autoCreate:false}))
+  })
   it('never changes DNS or connects when running automated tests',async()=>{
     configuration.nodeEnv='test';configuration.dnsServers=['1.1.1.1']
     await expect(connectDatabase()).rejects.toThrow('disabled in automated tests')

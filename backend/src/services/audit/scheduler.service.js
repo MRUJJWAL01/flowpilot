@@ -16,7 +16,7 @@ export async function startAuditBackgroundJobs() {
   try {
     integration = await loadAuditIntegration()
     assertSchedulingSchema(integration.Website)
-    await integration.Website.createIndexes()
+    if (env.database.ensureIndexes) await integration.Website.createIndexes()
   } catch (error) {
     logFailure('Background audits unavailable; website integration is required', error)
     return { stop: async () => {} }

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+const configuration = vi.hoisted(() => ({ database: { ensureIndexes: true } }))
+vi.mock('../src/config/env.js', () => ({ env: configuration }))
 const dependencies = vi.hoisted(() => ({ connect: vi.fn(), ready: vi.fn(), auth: vi.fn(), billing: vi.fn(), audit: vi.fn(), info: vi.fn(), failure: vi.fn() }))
 vi.mock('../src/config/database.js', () => ({ connectDatabase: dependencies.connect, isDatabaseReady: dependencies.ready }))
 vi.mock('../src/config/authIndexes.js', () => ({ ensureAuthIndexes: dependencies.auth }))
@@ -7,12 +9,23 @@ vi.mock('../src/config/auditIndexes.js', () => ({ ensureAuditIndexes: dependenci
 vi.mock('../src/config/logger.js', () => ({ logs: { info: dependencies.info }, logFailure: dependencies.failure }))
 
 beforeEach(() => {
+  configuration.database.ensureIndexes = true
   vi.resetModules()
   vi.resetAllMocks()
   dependencies.ready.mockReturnValue(false)
   dependencies.connect.mockResolvedValue(undefined)
 })
 describe('shared API database startup', () => {
+  it('skips all index operations on cold and warm production requests when disabled', async () => {
+    configuration.database.ensureIndexes = false
+    const { initializeDatabase } = await import('../src/config/databaseStartup.js')
+    await initializeDatabase()
+    dependencies.ready.mockReturnValue(true)
+    await initializeDatabase()
+    expect(dependencies.connect).toHaveBeenCalledTimes(1)
+    for (const check of [dependencies.auth, dependencies.billing, dependencies.audit]) expect(check).not.toHaveBeenCalled()
+    expect(dependencies.info).toHaveBeenCalledWith({ ensureIndexes: false, durationMs: expect.any(Number) }, 'Database initialized for API requests')
+  })
   it('connects before initializing every required index', async () => {
     const { initializeDatabase } = await import('../src/config/databaseStartup.js')
     await initializeDatabase()

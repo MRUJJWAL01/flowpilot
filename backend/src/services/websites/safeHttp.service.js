@@ -9,6 +9,8 @@ import ipaddr from 'ipaddr.js'
 import { AuditError } from '../audit/auditErrors.js'
 import { logs } from '../../config/logger.js'
 
+const wellKnownNat64Prefix = ipaddr.parseCIDR('64:ff9b::/96')
+
 export function normalizeWebsiteUrl(value) {
   if (typeof value !== 'string' || !value.trim() || value.length > 4096 || /[\p{Cc}\\]/u.test(value)) {
     throw new AuditError('INVALID_URL', 'Enter a valid public HTTP or HTTPS URL')
@@ -31,6 +33,9 @@ export function assertPublicAddress(address) {
   let parsed
   try { parsed = ipaddr.parse(address) } catch { throw new AuditError('SSRF_BLOCKED', 'The website resolved to an unsupported network address') }
   if (parsed.kind() === 'ipv6' && parsed.isIPv4MappedAddress()) parsed = parsed.toIPv4Address()
+  if (parsed.kind() === 'ipv6' && parsed.match(wellKnownNat64Prefix)) {
+    parsed = ipaddr.fromByteArray(parsed.toByteArray().slice(12))
+  }
   if (parsed.range() !== 'unicast') throw new AuditError('SSRF_BLOCKED', 'Private, local and reserved network addresses are not allowed')
   return address
 }
@@ -156,7 +161,7 @@ export async function validatePublicWebsite(value, { request = safeRequest, sign
           if ([401,403,429].includes(response.statusCode)) throw new AuditError('CRAWLER_BLOCKED', 'The website restricts automated access')
           if (response.statusCode !== 200) throw new AuditError('ROBOTS_UNAVAILABLE', 'Crawler configuration could not be checked', true)
           const text = response.body.toString('utf8')
-          if (/<(?:!doctype\s+html|html|head|body)\b/i.test(text)) throw new AuditError('ROBOTS_UNREADABLE', 'Crawler configuration returned unsupported content')
+          if (/<(?:!doctype\s+html|html|head|body)\b/i.test(text)) logs.info('Parsing applicable robots rules from an HTML fallback response')
           policy = robotsParser(robotsUrl, text)
         }
         break

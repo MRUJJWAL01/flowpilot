@@ -34,13 +34,15 @@ const csv = (schema) => z.string().default('').transform((value) =>
 
 const trustProxy = z.string().trim().default('').transform((value) => {
   const mode = value.toLowerCase()
-  if (['', 'false', '0'].includes(mode)) return false
+  if (!mode) return undefined
+  if (['false', '0'].includes(mode)) return false
   if (['1', 'true'].includes(mode)) return 1
   return value.split(',').map((item) => item.trim()).filter(Boolean)
-}).pipe(z.union([z.literal(false), z.literal(1), z.array(proxyAddress).min(1)]))
+}).pipe(z.union([z.undefined(), z.literal(false), z.literal(1), z.array(proxyAddress).min(1)]))
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  VERCEL: z.enum(['0', '1']).optional(),
   PORT: integer(5000, 1, 65535),
   FRONTEND_URL: origin.default('http://localhost:5173'),
   MONGODB_URI: z.string().regex(/^mongodb(?:\+srv)?:\/\/[^\s/]+(?:\/[^\s]*)?$/, 'Must be a MongoDB connection URI')
@@ -108,6 +110,7 @@ export const envSchema = z.object({
   BODY_LIMIT_BYTES: integer(102400, 1024, 1048576),
   DB_SERVER_SELECTION_TIMEOUT_MS: integer(5000, 100, 60000),
   DB_CONNECT_TIMEOUT_MS: integer(10000, 100, 60000),
+  DB_ENSURE_INDEXES: z.preprocess((value) => value === '' ? undefined : value, z.enum(['true', 'false']).optional()),
   SHUTDOWN_TIMEOUT_MS: integer(10000, 1000, 60000),
 }).superRefine((value, ctx) => {
   if (value.BILLING_PROVIDER === 'razorpay') {
@@ -179,10 +182,12 @@ export function parseEnv(source) {
     jobs: { enabled: value.SCHEDULER_ENABLED, maxAttempts: value.JOB_MAX_ATTEMPTS,
       retryDelayMs: value.JOB_RETRY_DELAY_MS, concurrency: value.JOB_CONCURRENCY },
     logLevel: value.LOG_LEVEL,
-    trustProxy: value.TRUST_PROXY,
+    trustProxy: value.VERCEL === '1' ? 1 : value.TRUST_PROXY ?? (value.NODE_ENV === 'production' ? 1 : false),
+    proxySource: value.VERCEL === '1' ? 'vercel' : value.TRUST_PROXY === undefined ? 'environment-default' : 'TRUST_PROXY',
     rateLimit: { windowMs: value.API_RATE_LIMIT_WINDOW_MS, max: value.API_RATE_LIMIT_MAX },
     bodyLimitBytes: value.BODY_LIMIT_BYTES,
-    database: { serverSelectionTimeoutMS: value.DB_SERVER_SELECTION_TIMEOUT_MS, connectTimeoutMS: value.DB_CONNECT_TIMEOUT_MS },
+    database: { serverSelectionTimeoutMS: value.DB_SERVER_SELECTION_TIMEOUT_MS, connectTimeoutMS: value.DB_CONNECT_TIMEOUT_MS,
+      ensureIndexes: value.DB_ENSURE_INDEXES === undefined ? value.NODE_ENV !== 'production' : value.DB_ENSURE_INDEXES === 'true' },
     shutdownTimeoutMs: value.SHUTDOWN_TIMEOUT_MS,
   })
 }
