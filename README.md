@@ -69,7 +69,7 @@ flowpilot/
   SECURITY.md
 ```
 
-Routes define HTTP policy; controllers translate requests/responses; services own business rules; Mongoose models own persistence and indexes. app.js does not bind a port, connect to MongoDB or start jobs. server.js connects, additively creates required authentication, billing and audit indexes and then opens the listener. Startup fails if index creation fails; syncIndexes or automatic index removal is not used.
+Routes define HTTP policy; controllers translate requests/responses; services own business rules; Mongoose models own persistence and indexes. app.js does not bind a port, connect to MongoDB on import or start jobs. Its first database-dependent HTTP request initializes MongoDB and required authentication, billing and audit indexes through a shared startup promise. server.js awaits the same initialization before opening its persistent listener. Liveness stays independent of MongoDB; failed initialization returns a sanitized 503 and a later request can try again. Startup fails if index creation fails; syncIndexes or automatic index removal is not used.
 
 ## Stack and prerequisites
 
@@ -314,3 +314,6 @@ Create a Razorpay account, enable Test Mode, generate test API keys, create mont
 12. Run npm.cmd test and npm.cmd run lint in each application, then npm.cmd run build in frontend. Exact evidence and credential-dependent checks are in [Razorpay verification](docs/RAZORPAY_VERIFICATION.md).
 
 Paid access requires a matching captured current-period invoice. Callback execution or mandate authorization alone does not activate a plan. Razorpay cancellation preserves already-paid access until expiry; supported paid-plan updates take effect at cycle end. Unsupported methods use confirmed cancellation and a separately authorized replacement without intentionally overlapping paid cycles. See [billing state and recovery](docs/RAZORPAY.md#state-and-recovery).
+
+
+For the Express backend on Vercel, use root directory backend, Express preset, Node 24 and npm ci, with build/output overrides disabled. The exported app initializes MongoDB on demand. Login is POST /api/v1/auth/login; opening that URL in a browser sends GET and returns 404. Continuous audit, PageSpeed and AI execution still requires a separately running persistent backend worker process. See [deployment guidance](docs/DEPLOYMENT.md).

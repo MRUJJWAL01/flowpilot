@@ -1,11 +1,9 @@
 import { startAuditBackgroundJobs } from './src/services/audit/scheduler.service.js'
 import { createServer } from 'node:http'
 import app from './src/app.js'
-import { ensureAuthIndexes } from './src/config/authIndexes.js'
-import { ensureBillingIndexes } from './src/config/billingIndexes.js'
-import { ensureAuditIndexes } from './src/config/auditIndexes.js'
+import { initializeDatabase } from './src/config/databaseStartup.js'
 import { env } from './src/config/env.js'
-import { connectDatabase, disconnectDatabase } from './src/config/database.js'
+import { disconnectDatabase } from './src/config/database.js'
 import { logs, logFailure } from './src/config/logger.js'
 
 let server
@@ -58,10 +56,7 @@ process.on('unhandledRejection', (error) => {
 })
 
 try {
-  await connectDatabase()
-  if (!stopping) await ensureAuthIndexes()
-  if (!stopping) await ensureBillingIndexes()
-  if (!stopping) await ensureAuditIndexes()
+  await initializeDatabase()
   if (!stopping) {
     server = createServer(app)
     server.requestTimeout = 30000

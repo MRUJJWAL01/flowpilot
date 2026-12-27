@@ -170,3 +170,6 @@ Demo preparation uses normal registration/login and a regular USER role. Verific
 
 
 DNS_SERVERS is an explicit process-local resolver override, empty by default and validated as DNS IP addresses. It applies before MongoDB SRV/TXT resolution and does not alter operating-system DNS, TLS certificate verification or website SSRF checks. Use approved resolvers in managed environments; configured server counts, not credentials or database URLs, are logged.
+
+
+Database-dependent requests await shared MongoDB and required index initialization before entering account or billing handlers. Startup errors are logged through the sanitized failure logger and returned as DATABASE_UNAVAILABLE without credentials or driver diagnostics. Concurrent cold requests share initialization; no background jobs start in the direct HTTP export. Production configuration validation and existing authorization, CORS and CSRF checks remain enforced.

@@ -1,10 +1,10 @@
 # Deployment
 
-Prepared locally on 2026-12-27. No hosting resource was created and no deployment was performed. Review the verification and production gates in DELIVERY.md before treating this as production ready.
+Review the verification and production gates in DELIVERY.md before treating a deployment as production ready. Local startup changes must be included in the code deployed to hosting.
 
 ## Prerequisites
 
-Use Node.js 24 and independent frontend/backend installs. Billing transactions, durable audit queueing and final audit synchronization require a MongoDB replica set. MongoDB Atlas or a configured local replica set can provide it. The current application database ping fails at system DNS SRV resolution (querySrv ECONNREFUSED); fix the resolver or use the documented process-local diagnostic before deployment. Disposable test databases pass independently.
+Use Node.js 24 and independent frontend/backend installs. Billing transactions, durable audit queueing and final audit synchronization require a MongoDB replica set. MongoDB Atlas or a configured local replica set can provide it. If Atlas SRV resolution fails on the local network, use the DNS troubleshooting below. A direct connection to the configured database succeeded on 2026-12-28 with the explicit local DNS override. Disposable test databases pass independently.
 
 The backend requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of at least 32 bytes, MONGODB_URI and the actual HTTPS FRONTEND_URL. Keep secrets in hosting environment settings. Use backend/.env and frontend/.env locally, and their .env.production counterparts for production. Both sets are ignored by Git. Import production values into the corresponding hosting project; never put backend credentials in frontend settings.
 
@@ -12,7 +12,7 @@ The backend requires distinct JWT_ACCESS_SECRET and JWT_REFRESH_SECRET values of
 
 Backend npm run dev uses .env. Backend npm start preloads .env.production when present; NODE_ENV=production also selects that file for backend configuration. Production never falls back to the local .env file. Platform environment variables take precedence. For production administrative commands, use node --env-file=.env.production scripts/createAdmin.js, with explicit administrator credentials.
 
-Vite npm run dev uses .env and npm run build uses .env.production overrides. Set backend production FRONTEND_URL to the actual HTTPS frontend origin and frontend production VITE_API_BASE_URL to the HTTPS backend URL plus /api/v1. These values are intentionally blank until domains are available. Production cookies use Secure and SameSite=None for separate sites. Existing database/provider credentials are retained; the files do not create a separate database or switch mock billing to Razorpay.
+Vite npm run dev uses .env and npm run build uses .env.production overrides. Set backend production FRONTEND_URL to the actual HTTPS frontend origin and frontend production VITE_API_BASE_URL to the HTTPS backend URL plus /api/v1. Supply the actual deployment domains in hosting environment settings. Production cookies use Secure and SameSite=None for separate sites. Existing database/provider credentials are retained; the files do not create a separate database or switch mock billing to Razorpay.
 
 ## Local startup troubleshooting
 
@@ -42,6 +42,20 @@ Use approved network DNS on managed infrastructure. The application does not sil
 8. After an authorized manual deploy, check /api/v1/health and /api/v1/ready, then inspect sanitized startup logs. The readiness endpoint confirms database connectivity, not website integration, AI provider availability or continuous background execution.
 
 Render Free web services sleep after 15 minutes without inbound traffic. Scheduled audits and AI work stop while the process sleeps; queued MongoDB state survives and can resume after wake-up. Free background workers are not offered. No continuous 24/7 scheduling guarantee is made, and no keep-awake workaround is installed. Use a persistent process on an appropriate hosting plan or your own infrastructure when continuous scheduling becomes a business requirement.
+
+## Express backend on Vercel
+
+Use backend as Root Directory, Express as Framework Preset, Node 24 and npm ci. Leave Build Command and Output Directory overrides disabled; do not enter the literal command default. Import private backend production settings into the Vercel Production environment, including NODE_ENV=production, MONGODB_URI, distinct JWT secrets, the HTTPS FRONTEND_URL and secure cookie settings. Ignored .env.production files are not uploaded through Git.
+
+Vercel can discover src/app.js directly, so database initialization cannot depend exclusively on server.js. The exported app now awaits the shared database/index initializer before database-dependent API requests. Simultaneous cold requests share one promise; warm requests reuse the connection and verified indexes. Failed initialization returns sanitized HTTP 503 with DATABASE_UNAVAILABLE, and a later request can recover. GET /api/v1/health stays available without MongoDB. GET /api/v1/ready confirms database readiness after initialization. POST /api/v1/auth/login is the login method; browser GET requests to that path remain 404.
+
+The HTTP export does not start node-cron, audit workers, Google performance analysis or AI queue processing. Those jobs require a separately running persistent process using the same database; the existing npm start entry point runs them when SCHEDULER_ENABLED=true. Deploying only the Express Function does not provide continuous background execution.
+
+Before the fix was deployed, live checks on 2026-12-28 returned health 200, readiness 503 and POST login 500 after about ten seconds. Local regression tests cover direct Express exports against an isolated MongoDB replica set. Recheck the saved smoke and authentication collections after deploying changed code. Redeploying an unchanged Git revision cannot apply a local fix.
+
+Verification on 2026-12-28: backend lint and 91 tests across ten focused files passed, including a production-mode direct-export child process with real isolated MongoDB and both roles. Against the configured shared Atlas database through a temporary loopback direct-export listener, all 32 Postman assertions passed: readiness 200 after a 5.8-second cold start, user/admin POST login 200 in 640/662 ms, profile retrieval, logout and revoked-token rejection. Verification sessions were logged out and the temporary listener was stopped. The production frontend build passed with VITE_API_TIMEOUT_MS=30000; set that value in the frontend hosting environment and rebuild. These local results do not verify that the changed code is deployed.
+
+Official Express entry point guidance: [Express on Vercel](https://vercel.com/docs/frameworks/backend/express).
 
 ## Frontend on Vercel
 

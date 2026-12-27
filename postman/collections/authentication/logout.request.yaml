@@ -1,0 +1,25 @@
+$kind: http-request
+name: Revoke verification session
+order: 4000
+method: POST
+url: "{{baseUrl}}/auth/logout"
+headers:
+  Content-Type: application/json
+  X-FlowPilot-CSRF: "1"
+  Origin: "{{frontendOrigin}}"
+  Cookie: "{{refreshCookie}}"
+body:
+  type: json
+  content: "{}"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get('refreshCookie')) pm.execution.skipRequest();
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Logout succeeds', () => pm.response.to.have.status(200));

@@ -1,0 +1,20 @@
+$kind: http-request
+name: Verify signed-in account
+order: 3000
+method: GET
+url: "{{baseUrl}}/auth/me"
+headers:
+  Authorization: "Bearer {{accessToken}}"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get('accessToken')) pm.execution.skipRequest();
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Authenticated profile succeeds', () => pm.response.to.have.status(200));
+      pm.test('Profile has expected role', () => pm.expect(pm.response.json().data.user.role).to.equal(pm.variables.get('expectedRole')));

@@ -1,0 +1,14 @@
+$kind: http-request
+name: Browser GET does not authenticate
+order: 1000
+method: GET
+url: "{{baseUrl}}/auth/login"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('GET login has no route', () => pm.response.to.have.status(404));
+      pm.test('GET uses the API error envelope', () => pm.expect(pm.response.json().code).to.equal('ROUTE_NOT_FOUND'));

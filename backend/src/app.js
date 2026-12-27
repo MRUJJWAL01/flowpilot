@@ -5,6 +5,7 @@ import cors from 'cors'
 import cookieParser from 'cookie-parser'
 import pinoHttp from 'pino-http'
 import { env } from './config/env.js'
+import { initializeDatabase } from './config/databaseStartup.js'
 import { logs } from './config/logger.js'
 import routes from './routes/index.js'
 import { requestId } from './middleware/requestId.middleware.js'
@@ -14,7 +15,7 @@ import { errorHandler } from './middleware/error.middleware.js'
 import { ApiError } from './utils/ApiError.js'
 import { noStore } from './middleware/csrf.middleware.js'
 
-export function createApp() {
+export function createApp({ initialize = env.nodeEnv === 'test' ? undefined : initializeDatabase } = {}) {
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', env.trustProxy)
@@ -44,6 +45,17 @@ export function createApp() {
   }))
   app.use(cookieParser())
   app.use('/api/v1', createApiRateLimiter())
+  if (initialize) {
+    app.use('/api/v1', async (req, res, next) => {
+      if (req.path === '/health' || req.path === '/health/') return next()
+      try {
+        await initialize()
+        next()
+      } catch {
+        next(new ApiError(503, 'FlowPilot API is not ready', 'DATABASE_UNAVAILABLE'))
+      }
+    })
+  }
   app.post('/api/v1/billing/webhooks/razorpay', express.raw({ type: 'application/json', limit: env.bodyLimitBytes }), webhook)
   app.use(express.json({ limit: env.bodyLimitBytes }))
   app.use(express.urlencoded({ extended: false, limit: env.bodyLimitBytes, parameterLimit: 100 }))

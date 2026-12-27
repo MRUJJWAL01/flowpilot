@@ -225,3 +225,8 @@ DNS_SERVERS optionally selects comma-separated DNS IP addresses before MongoDB i
 ## Local and production configuration
 
 Each app maintains a private .env for local use and .env.production for production. Example environment files were removed. Backend npm start preloads the optional production file, and NODE_ENV=production selects it without falling back to local secrets. Hosting environment values take precedence. Vite uses its standard production-mode overrides. Existing database and provider credentials are retained; this split does not isolate database contents. Production URLs must be supplied before deployment, with secure cross-site cookies for unrelated frontend/backend origins.
+
+
+## Database initialization for direct HTTP exports
+
+Vercel can import src/app.js without running server.js, which left the original export disconnected from MongoDB and caused buffered login queries to fail after ten seconds. The persistent server and exported app now share one database/index initializer. It memoizes concurrent startup and successful index verification, reconnects when needed, clears failed promises for a later request and exposes sanitized 503 errors. Liveness bypasses initialization. Automated tests remain opt-in for request initialization and use isolated databases. The direct HTTP export never starts background timers; continuous audits, performance and AI work retain the persistent process requirement.

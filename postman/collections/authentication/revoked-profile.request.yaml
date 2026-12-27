@@ -1,0 +1,21 @@
+$kind: http-request
+name: Logged-out access token is rejected
+order: 5000
+method: GET
+url: "{{baseUrl}}/auth/me"
+headers:
+  Authorization: "Bearer {{accessToken}}"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: beforeRequest
+    language: text/javascript
+    code: |-
+      if (!pm.collectionVariables.get('accessToken')) pm.execution.skipRequest();
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Revoked session is unauthorized', () => pm.response.to.have.status(401));
+      pm.collectionVariables.unset('accessToken');
+      pm.collectionVariables.unset('refreshCookie');
