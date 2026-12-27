@@ -17,11 +17,11 @@ describe.skipIf(!testMongoUri)('direct Express export with real isolated MongoDB
     await once(reservation, 'listening')
     const port = reservation.address().port
     await new Promise(resolve => reservation.close(resolve))
-    const source = "import {createServer} from 'node:http'; import app from './src/app.js'; const server=createServer(app); server.listen(Number(process.env.PORT),'127.0.0.1');"
+    const source = "import {createServer} from 'node:http'; import app from './src/app.js'; if(app.get('trust proxy')!==1)throw new Error('Production proxy setting was not applied'); const server=createServer(app); server.listen(Number(process.env.PORT),'127.0.0.1');"
     const child = spawn(process.execPath, ['--input-type=module', '-e', source], {
       cwd: new URL('../', import.meta.url), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, NODE_ENV: 'production', VERCEL: '1', PORT: String(port), MONGODB_URI: testMongoUri,
-        FRONTEND_URL: frontendOrigin, CORS_ORIGINS: '', AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAME_SITE: 'none',
+        FRONTEND_URL: frontendOrigin, CORS_ORIGINS: '', TRUST_PROXY: '1', AUTH_COOKIE_SECURE: 'true', AUTH_COOKIE_SAME_SITE: 'none',
         ALLOW_CONSOLE_RESET_LINKS: 'false', BCRYPT_ROUNDS: '10', LOG_LEVEL: 'info', BILLING_PROVIDER: 'mock',
         JWT_ACCESS_SECRET: randomBytes(32).toString('hex'), JWT_REFRESH_SECRET: randomBytes(32).toString('hex') },
     })
@@ -40,7 +40,8 @@ describe.skipIf(!testMongoUri)('direct Express export with real isolated MongoDB
       expect(output).not.toContain('Connecting to MongoDB')
       for (const [fixture, role] of [[user, 'USER'], [admin, 'ADMIN']]) {
         const login = await fetch(base + '/auth/login', { method: 'POST', signal: AbortSignal.timeout(15000),
-          headers: { 'Content-Type': 'application/json', 'X-FlowPilot-CSRF': '1', Origin: frontendOrigin },
+          headers: { 'Content-Type': 'application/json', 'X-FlowPilot-CSRF': '1', Origin: frontendOrigin,
+            'X-Forwarded-For': '203.0.113.10', Forwarded: 'for=203.0.113.10;proto=https' },
           body: JSON.stringify({ email: fixture.user.email, password: testPassword }) })
         expect(login.status).toBe(200)
         const session = (await login.json()).data
@@ -60,6 +61,7 @@ describe.skipIf(!testMongoUri)('direct Express export with real isolated MongoDB
       expect(output.match(/Database initialized for API requests/g)).toHaveLength(1)
       expect(output).not.toContain('Audit scheduler and worker started')
       expect(output).not.toContain(testPassword)
+      expect(output).not.toContain('ERR_ERL_')
     } finally {
       if (child.exitCode === null) { const exited = once(child, 'exit'); child.kill('SIGTERM'); await exited }
     }

@@ -1,0 +1,14 @@
+$kind: http-request
+name: API root is intentionally undefined
+order: 4000
+method: GET
+url: "{{apiOrigin}}/"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Unknown route remains 404', () => pm.response.to.have.status(404));
+      pm.test('Unknown route retains error envelope', () => { const body = pm.response.json(); pm.expect(body.success).to.equal(false); pm.expect(body.code).to.equal('ROUTE_NOT_FOUND'); });

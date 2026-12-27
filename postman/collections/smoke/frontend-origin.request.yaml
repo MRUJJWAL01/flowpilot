@@ -1,0 +1,17 @@
+$kind: http-request
+name: Production frontend can call public health
+order: 6000
+method: GET
+url: "{{baseUrl}}/health"
+headers:
+  Origin: "{{frontendOrigin}}"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Public health succeeds without auth', () => pm.response.to.have.status(200));
+      pm.test('Configured frontend origin is allowed', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.equal(pm.variables.get('frontendOrigin')));
+      pm.test('Credentialed browser calls are allowed', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Credentials')).to.equal('true'));

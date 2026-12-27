@@ -55,7 +55,7 @@ The console email provider does not deliver mail. Link output is off by default,
 
 Request logging allowlists method/path/status/duration/correlation ID and strips query strings. It excludes bodies, cookies and authorization/API-key headers. Structured redaction covers password hashes, reset/session hashes, current/new passwords, token fields, signing secrets and admin configuration. Provider/driver errors are classified without raw credential-bearing messages.
 
-.env and .env.production contain private configuration and are ignored. No example environment files are maintained. Backend production configuration does not fall back to local .env values. Never commit JWT keys, database credentials, tokens, logs or dumps. All VITE_ variables are public browser configuration. Use protected server environment/secret management, least-privilege database accounts and restricted network access. Rotate exposed credentials.
+.env and .env.production contain private configuration and are ignored. The sanitized backend/.env.example documents defaults without credentials. Backend production configuration does not fall back to local .env values. Never commit JWT keys, database credentials, tokens, logs or dumps. All VITE_ variables are public browser configuration. Use protected server environment/secret management, least-privilege database accounts and restricted network access. Rotate exposed credentials.
 
 ## Tests and operational limits
 
@@ -173,3 +173,6 @@ DNS_SERVERS is an explicit process-local resolver override, empty by default and
 
 
 Database-dependent requests await shared MongoDB and required index initialization before entering account or billing handlers. Startup errors are logged through the sanitized failure logger and returned as DATABASE_UNAVAILABLE without credentials or driver diagnostics. Concurrent cold requests share initialization; no background jobs start in the direct HTTP export. Production configuration validation and existing authorization, CORS and CSRF checks remain enforced.
+
+
+On Vercel, TRUST_PROXY=1 limits Express proxy trust to one hop. The true alias also means one hop; it never enables unrestricted Boolean trust. Direct/local mode defaults to false. Existing IP/CIDR allowlists remain supported. Rate limiters retain their default IP validation and IPv6 subnet grouping, use the bounded X-Forwarded-For resolution, and never adopt a user-supplied RFC Forwarded identity. Vercel must remain the sole externally reachable ingress for the one-hop setting.

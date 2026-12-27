@@ -32,6 +32,13 @@ const proxyAddress = z.string().refine((value) => {
 const csv = (schema) => z.string().default('').transform((value) =>
   value.split(',').map((item) => item.trim()).filter(Boolean)).pipe(z.array(schema))
 
+const trustProxy = z.string().trim().default('').transform((value) => {
+  const mode = value.toLowerCase()
+  if (['', 'false', '0'].includes(mode)) return false
+  if (['1', 'true'].includes(mode)) return 1
+  return value.split(',').map((item) => item.trim()).filter(Boolean)
+}).pipe(z.union([z.literal(false), z.literal(1), z.array(proxyAddress).min(1)]))
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: integer(5000, 1, 65535),
@@ -95,7 +102,7 @@ export const envSchema = z.object({
   JOB_CONCURRENCY: integer(2, 1, 100),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   CORS_ORIGINS: csv(origin),
-  TRUST_PROXY: csv(proxyAddress),
+  TRUST_PROXY: trustProxy,
   API_RATE_LIMIT_WINDOW_MS: integer(900000, 1000, 3600000),
   API_RATE_LIMIT_MAX: integer(300, 1, 100000),
   BODY_LIMIT_BYTES: integer(102400, 1024, 1048576),
@@ -172,7 +179,7 @@ export function parseEnv(source) {
     jobs: { enabled: value.SCHEDULER_ENABLED, maxAttempts: value.JOB_MAX_ATTEMPTS,
       retryDelayMs: value.JOB_RETRY_DELAY_MS, concurrency: value.JOB_CONCURRENCY },
     logLevel: value.LOG_LEVEL,
-    trustProxy: value.TRUST_PROXY.length ? value.TRUST_PROXY : false,
+    trustProxy: value.TRUST_PROXY,
     rateLimit: { windowMs: value.API_RATE_LIMIT_WINDOW_MS, max: value.API_RATE_LIMIT_MAX },
     bodyLimitBytes: value.BODY_LIMIT_BYTES,
     database: { serverSelectionTimeoutMS: value.DB_SERVER_SELECTION_TIMEOUT_MS, connectTimeoutMS: value.DB_CONNECT_TIMEOUT_MS },

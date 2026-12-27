@@ -30,3 +30,6 @@ Provider and browser outcomes are recorded separately in docs/PERFORMANCE_VERIFI
 
 
 The authentication collection verifies browser GET rejection, POST login, authenticated profile, logout and session revocation. Supply baseUrl, frontendOrigin, loginEmail, loginPassword and expectedRole through a private environment or CLI variables. No credentials are saved in the collection. Session tokens exist only during the run, verification sessions are logged out, and login is never automatically retried. Run postman collection lint postman/collections/authentication before use. A failed deployed login is a real failure; passing local isolated checks does not prove the new code has reached hosting.
+
+
+The smoke collection also checks GET / and /api/v1 remain 404, public health and website authorization, the configured frontend Origin and login preflight. For production supply baseUrl=https://flowpilot-backend-weld.vercel.app/api/v1, apiOrigin=https://flowpilot-backend-weld.vercel.app and frontendOrigin=https://flowpilot-beige-kappa.vercel.app with --env-var; keep --no-report-events for local-only reporting. It uses no credentials and does not test deployment proxy logs.

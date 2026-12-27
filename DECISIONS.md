@@ -224,9 +224,14 @@ DNS_SERVERS optionally selects comma-separated DNS IP addresses before MongoDB i
 
 ## Local and production configuration
 
-Each app maintains a private .env for local use and .env.production for production. Example environment files were removed. Backend npm start preloads the optional production file, and NODE_ENV=production selects it without falling back to local secrets. Hosting environment values take precedence. Vite uses its standard production-mode overrides. Existing database and provider credentials are retained; this split does not isolate database contents. Production URLs must be supplied before deployment, with secure cross-site cookies for unrelated frontend/backend origins.
+Each app maintains a private .env for local use and .env.production for production. The sanitized backend/.env.example documents accepted defaults; production credentials remain private. Backend npm start preloads the optional production file, and NODE_ENV=production selects it without falling back to local secrets. Hosting environment values take precedence. Vite uses its standard production-mode overrides. Existing database and provider credentials are retained; this split does not isolate database contents. Production URLs must be supplied before deployment, with secure cross-site cookies for unrelated frontend/backend origins.
 
 
 ## Database initialization for direct HTTP exports
 
 Vercel can import src/app.js without running server.js, which left the original export disconnected from MongoDB and caused buffered login queries to fail after ten seconds. The persistent server and exported app now share one database/index initializer. It memoizes concurrent startup and successful index verification, reconnects when needed, clears failed promises for a later request and exposes sanitized 503 errors. Liveness bypasses initialization. Automated tests remain opt-in for request initialization and use isolated databases. The direct HTTP export never starts background timers; continuous audits, performance and AI work retain the persistent process requirement.
+
+
+## Proxy trust for hosted Express
+
+The previous TRUST_PROXY parser accepted only IP/CIDR CSV values: empty meant false, while common deployment values 1 and true were invalid. Express already applied the parsed value before middleware; the accepted configuration format was the mismatch. The parser now supports empty/false/0 as direct mode and 1/true as exactly one trusted proxy hop, preserving address allowlists and rejecting unsupported values. Vercel uses TRUST_PROXY=1. This keeps the existing limiter key generators, validation and IPv6 handling. Vercel-supplied X-Forwarded-For identifies clients; RFC Forwarded is not treated as an untrusted fallback. The existing public health response and root 404 envelopes are preserved. A sanitized backend environment example is maintained.

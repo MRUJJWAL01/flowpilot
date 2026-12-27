@@ -53,7 +53,8 @@ describe('security and validation foundation', () => {
 
   it('does not trust arbitrary proxy headers by default', () => {
     expect(parseEnv({}).trustProxy).toBe(false)
-    expect(() => parseEnv({ TRUST_PROXY: 'true' })).toThrow('TRUST_PROXY')
+    expect(parseEnv({ TRUST_PROXY: 'true' }).trustProxy).toBe(1)
+    expect(parseEnv({ TRUST_PROXY: '1' }).trustProxy).toBe(1)
     expect(parseEnv({ TRUST_PROXY: '127.0.0.1,::1,10.0.0.0/8' }).trustProxy).toEqual(['127.0.0.1', '::1', '10.0.0.0/8'])
   })
 

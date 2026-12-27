@@ -1,6 +1,8 @@
 $kind: collection
 name: FlowPilot local smoke
 variables:
+  apiOrigin: "http://127.0.0.1:5000"
+  frontendOrigin: "http://localhost:5173"
   baseUrl: "http://127.0.0.1:5000/api/v1"
 auth:
   type: noauth

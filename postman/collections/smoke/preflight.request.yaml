@@ -1,0 +1,19 @@
+$kind: http-request
+name: Browser authentication preflight succeeds
+order: 7000
+method: OPTIONS
+url: "{{baseUrl}}/auth/login"
+headers:
+  Origin: "{{frontendOrigin}}"
+  Access-Control-Request-Method: "POST"
+  Access-Control-Request-Headers: "content-type,x-flowpilot-csrf"
+settings:
+  followRedirects: false
+  disableCookies: true
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      pm.test('Preflight succeeds', () => pm.response.to.have.status(204));
+      pm.test('Configured frontend origin is allowed', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.equal(pm.variables.get('frontendOrigin')));
+      pm.test('CSRF request header is permitted', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Headers').toLowerCase()).to.include('x-flowpilot-csrf'));

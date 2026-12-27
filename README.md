@@ -39,6 +39,7 @@ flowpilot/
     scripts/createAdmin.js
     tests/                # unit and isolated real-MongoDB integration tests
     server.js
+    .env.example         # sanitized backend defaults
     .env                 # local, ignored
     .env.production      # production, ignored
     package.json
@@ -122,7 +123,7 @@ Key backend settings:
 | EMAIL_PROVIDER / ALLOW_CONSOLE_RESET_LINKS | console / false |
 | ADMIN_NAME / ADMIN_EMAIL / ADMIN_PASSWORD | Optional for normal startup; required by admin:create |
 | CORS_ORIGINS | Additional exact HTTP(S) browser origins |
-| TRUST_PROXY | Empty means false; explicit proxy IPs/CIDRs only |
+| TRUST_PROXY | Empty/false/0: direct; 1/true: one hop; explicit proxy IPs/CIDRs also supported. Vercel: 1 |
 | AUTH_* rate-limit settings | See docs/AUTHENTICATION.md |
 | LOG_LEVEL | info |
 | TEST_MONGODB_URI | Optional dedicated loopback database with a flowpilot_test_ name |

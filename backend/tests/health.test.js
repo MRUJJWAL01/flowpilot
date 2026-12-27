@@ -4,6 +4,13 @@ import app from '../src/app.js'
 import * as database from '../src/config/database.js'
 
 describe('health and readiness', () => {
+  it.each(['/', '/api/v1', '/api/v1/unknown-route'])('keeps the unknown route envelope for %s', async (path) => {
+    const response = await request(app).get(path)
+    expect(response.status).toBe(404)
+    expect(response.body).toEqual({ success: false, message: 'Route not found', code: 'ROUTE_NOT_FOUND',
+      errors: [], requestId: response.headers['x-request-id'] })
+  })
+
   it('returns HTTP 200 without MongoDB', async () => {
     expect(database.isDatabaseReady()).toBe(false)
     const response = await request(app).get('/api/v1/health')
