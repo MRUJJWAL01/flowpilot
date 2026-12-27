@@ -26,7 +26,7 @@ Navigation exposes Dashboard, Websites, Billing and Settings, with Admin and Use
 - services/authSession.service.js owns the authoritative session snapshot, refresh/initialization promises, cookie-operation queue, cross-tab events and stale-response checks.
 - context/AuthContext.jsx exposes that snapshot through useSyncExternalStore and stable actions. The current user is not duplicated in a persisted query cache.
 - features/auth contains account request schemas, authentication forms and pages.
-- features/settings contains name-only profile and password forms; successful profile changes update the shared current user.
+- features/settings contains name-only profile and password forms; successful profile changes update the shared current user. Profile and Password use separate form sections, with Sessions alongside on wide screens and stacked below on mobile. Existing validation, read-only email, pending controls and sign-out confirmation are preserved. Settings verification on 2026-12-28 passed all ten existing interaction tests, frontend lint and the production build; isolated Chrome checks at 320, 390, 768, 1024 and 1440 pixels found no horizontal overflow or runtime errors and verified confirmation focus restoration.
 - components/ui contains controls used by these screens. Shared form fields, notices, layouts and guards live near their consumers.
 - routes contains protected, public-only and role guards. Roles come from backend user responses; client guards never replace server authorization.
 

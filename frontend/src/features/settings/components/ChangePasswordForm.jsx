@@ -20,11 +20,16 @@ export default function ChangePasswordForm() {
     navigate(ROUTES.login, { replace: true, state: { notice: 'Password updated. Sign in with your new password.' } })
   })
   const cooldown = useCooldown(retryAt)
-  return <form onSubmit={onSubmit} noValidate className="max-w-md space-y-3">
+  return <form aria-label="Change password" onSubmit={onSubmit} noValidate className="space-y-4">
     <FormInput form={form} name="currentPassword" id="change-current" label="Current password" type="password" autoComplete="current-password" />
-    <FormInput form={form} name="newPassword" id="change-new" label="New password" type="password" autoComplete="new-password" hint="At least 10 characters." />
-    <FormInput form={form} name="confirmPassword" id="change-confirm" label="Confirm new password" type="password" autoComplete="new-password" />
+    <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
+      <FormInput form={form} name="newPassword" id="change-new" label="New password" type="password" autoComplete="new-password" hint="At least 10 characters." />
+      <FormInput form={form} name="confirmPassword" id="change-confirm" label="Confirm new password" type="password" autoComplete="new-password" />
+    </div>
     <FormError error={form.formState.errors.root?.server} retryAt={retryAt} />
-    <Button type="submit" loading={pending} disabled={cooldown > 0}>Update password</Button>
+    <div className="flex flex-wrap items-center justify-end gap-4 border-t border-border pt-4">
+      <p className="mr-auto max-w-56 text-xs leading-relaxed text-muted">You'll need to sign in again after changing your password.</p>
+      <Button className="w-full sm:w-auto" type="submit" loading={pending} disabled={cooldown > 0}>Update password</Button>
+    </div>
   </form>
 }
