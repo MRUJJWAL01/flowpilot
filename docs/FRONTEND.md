@@ -151,7 +151,7 @@ The dashboard reads current subscription entitlements rather than inventing coun
 
 ## Audit report panel
 
-features/audit provides validated read/queue requests and AuditPanel mounted in Website Details and report routes. It displays real scores/metrics, severity filters, history, terminal failures and safe AI text.
+features/audit provides validated read/queue requests and AuditPanel mounted in Website Details and report routes. It displays real scores/metrics, severity filters, history, terminal failures and safe AI text. Website health and Google PageSpeed results use accessible score rings with numeric values and explicit missing-data states. Keyboard-accessible Mobile/Desktop tabs keep Lighthouse measurements separate by device. Real-user CrUX metrics retain their page/origin scope and p75 ratings. Findings expand for evidence and recommended fixes; duplicate descriptions are omitted, and crawled-page metrics remain available in an expandable table. Schedule timestamps are not repeated when their displayed times match. Desktop and mobile layout checks use isolated local fixtures rather than production accounts or provider requests. Verification on 2026-12-28: frontend lint, all 138 tests across 17 files and the production build passed. Headless Chrome checks at 1440, 768, 390 and 320 pixels found no horizontal overflow or runtime errors; device switching passed. Regression coverage includes keyboard tabs, expandable findings/page metrics, measured zero versus missing scores and duplicate schedule timestamps.
 
 ## Dashboards and administration
 

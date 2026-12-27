@@ -1,5 +1,6 @@
 import { describe,expect,it } from 'vitest'
 import { render,screen,within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import PerformanceResults from '../features/audit/components/PerformanceResults.jsx'
 import { performanceSchema } from '../features/audit/performance.schema.js'
 const device={status:'AVAILABLE',sourceAuditId:null,reused:false,measuredAt:'2026-12-27T05:00:00.000Z',scores:{performance:74,seo:0,accessibility:95},
@@ -10,25 +11,41 @@ const device={status:'AVAILABLE',sourceAuditId:null,reused:false,measuredAt:'202
     {name:'CLS',value:0.09,unit:'unitless',percentile:75,rating:'GOOD'}]}]}
 const performance={status:'COMPLETED',requestedUrl:'https://example.com/',attemptCount:1,retryable:false,mobile:device,desktop:{...device,scores:{performance:88}}}
 describe('PageSpeed and Core Web Vitals display',()=>{
-  it('distinguishes device scores, lab observations and real-user p75 metrics',()=>{
+  it('distinguishes device scores, lab observations and real-user p75 metrics', async()=>{
     render(<PerformanceResults performance={performance}/>)
-    const mobile=within(screen.getByRole('region',{name:'Mobile PageSpeed'})),desktop=within(screen.getByRole('region',{name:'Desktop PageSpeed'}))
-    expect(mobile.getByText('74 / 100')).toBeInTheDocument();expect(desktop.getByText('88 / 100')).toBeInTheDocument()
-    expect(mobile.getByText('0 / 100')).toBeInTheDocument()
+    const mobile=within(screen.getByRole('region',{name:'Mobile PageSpeed'}))
+    expect(mobile.getByRole('meter',{name:'Performance score'})).toHaveAttribute('aria-valuenow','74')
+    expect(mobile.getByRole('meter',{name:'SEO score'})).toHaveAttribute('aria-valuenow','0')
     expect(mobile.getByText('INP (p75)')).toBeInTheDocument();expect(mobile.getByText('180 ms')).toBeInTheDocument()
     expect(mobile.getByText('TBT')).toBeInTheDocument();expect(mobile.getByText('110 ms')).toBeInTheDocument()
     expect(screen.getByText(/simulated page load/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab',{name:'Desktop'}))
+    const desktop=within(screen.getByRole('region',{name:'Desktop PageSpeed'}))
+    expect(desktop.getByRole('meter',{name:'Performance score'})).toHaveAttribute('aria-valuenow','88')
+    expect(screen.queryByRole('region',{name:'Mobile PageSpeed'})).not.toBeInTheDocument()
+  })
+  it('supports keyboard device navigation and keeps the active tab associated with its panel', async()=>{
+    render(<PerformanceResults performance={performance}/>)
+    const mobile=screen.getByRole('tab',{name:'Mobile'}),desktop=screen.getByRole('tab',{name:'Desktop'})
+    mobile.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(desktop).toHaveFocus()
+    expect(desktop).toHaveAttribute('aria-selected','true')
+    expect(screen.getByRole('tabpanel',{name:'Desktop'})).toHaveAttribute('id',desktop.getAttribute('aria-controls'))
+    await userEvent.keyboard('{Home}')
+    expect(mobile).toHaveFocus()
+    expect(mobile).toHaveAttribute('aria-selected','true')
   })
   it('displays missing field data and unavailable scores without invented zeros or passing assessments',()=>{
     render(<PerformanceResults performance={{...performance,mobile:{...device,scores:{},labMetrics:[],fieldData:[]},desktop:null}}/>)
     const mobile=within(screen.getByRole('region',{name:'Mobile PageSpeed'}))
     expect(mobile.getByText('Field data not available.')).toBeInTheDocument()
-    expect(mobile.queryByText('Passed')).not.toBeInTheDocument();expect(mobile.queryByText('0 / 100')).not.toBeInTheDocument()
+    expect(mobile.queryByText('Passed')).not.toBeInTheDocument();expect(mobile.queryByRole('meter')).not.toBeInTheDocument()
   })
   it('keeps pending results visible and reports honest retry timing',()=>{
     render(<PerformanceResults performance={{...performance,status:'PENDING',retryable:true,nextAttemptAt:'2026-12-27T05:30:00.000Z'}}/>)
     expect(screen.getByRole('status')).toHaveTextContent('Waiting to retry Google analysis.')
-    expect(screen.getByText('74 / 100')).toBeInTheDocument()
+    expect(screen.getByRole('meter',{name:'Performance score'})).toHaveAttribute('aria-valuenow','74')
   })
   it('labels page/origin scope and the official missing-INP assessment rule',()=>{
     const field={...device.fieldData[0],scope:'ORIGIN',status:'PARTIAL',metrics:device.fieldData[0].metrics.filter(item=>item.name!=='INP')}

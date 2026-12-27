@@ -25,6 +25,14 @@ describe('manual audit controls', () => {
     expect(screen.getByRole('button', { name: 'Run Audit' })).toBeDisabled()
     expect(screen.getByText(/Next available:/)).toBeInTheDocument()
   })
+  it('shows one timestamp when the schedule and next eligibility display the same time', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-12-28T10:00:00Z').getTime())
+    mount({ website: { status: 'ACTIVE', nextAuditAt: '2026-12-28T12:00:10Z' },
+      latest: { status: 'COMPLETED', createdAt: '2026-12-27T12:00:05Z' } })
+    expect(screen.getByText('Next scheduled:')).toBeInTheDocument()
+    expect(screen.queryByText('Next available:')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run Audit' })).toBeDisabled()
+  })
   it('prevents duplicate pending submissions and keeps the request key when a request fails', async () => {
     const first = deferred()
     auditApi.run.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ auditId: 'run', status: 'QUEUED' })

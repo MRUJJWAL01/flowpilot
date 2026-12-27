@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown, CircleAlert, RefreshCw } from 'lucide-react'
+import { logs } from '../../../utils/logs.js'
+import AuditScore from './AuditScore.jsx'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../../hooks/useAuth.js'
 import { auditApi } from '../audit.api.js'
@@ -19,62 +22,92 @@ const poll = (query) => !query.state.error && (active(query.state.data) || perfo
 const statuses = { QUEUED: 'Queued', RUNNING: 'Running', COMPLETED: 'Completed', FAILED: 'Failed' }
 const categories = { seo: 'SEO', performance: 'Performance', accessibility: 'Accessibility', bestPractices: 'Best practices' }
 const number = (value, suffix = '') => Number.isFinite(value) ? value.toLocaleString() + suffix : 'Not measured'
+const severityStyles = { HIGH: 'text-danger', MEDIUM: 'text-warning', LOW: 'text-muted' }
+const statusStyles = { COMPLETED: 'text-success', FAILED: 'text-danger', QUEUED: 'text-warning', RUNNING: 'text-primary' }
 export function AuditReport({ audit }) {
   const [severity, setSeverity] = useState('ALL')
   const filterId = useId()
   if (!audit) return <p className="text-sm text-muted">No audits yet.</p>
   const rank = { HIGH: 0, MEDIUM: 1, LOW: 2 }
-  const issues = audit.issues.filter((issue) => severity === 'ALL' || issue.severity === severity).sort((a,b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3))
-  return <section aria-label="Audit report" className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm font-medium">{statuses[audit.status]}</p>
-      {(audit.report?.auditDate || audit.startedAt) && <p className="text-sm text-muted">{formatDate(audit.report?.auditDate || audit.startedAt)}</p>}
+  const issues = audit.issues.filter((issue) => severity === 'ALL' || issue.severity === severity)
+    .sort((a,b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3))
+  const totalPages = audit.report?.totalPages ?? audit.crawledPages.length
+  return <section aria-label="Audit report" className="space-y-6">
+    <div className="rounded-xl border border-border bg-surface p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <h3 className="font-semibold">Website health</h3>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+          <span className={'flex items-center gap-2 font-medium ' + (statusStyles[audit.status] || 'text-muted')}>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{statuses[audit.status]}</span>
+          {(audit.report?.auditDate || audit.startedAt) && <span className="text-muted">{formatDate(audit.report?.auditDate || audit.startedAt)}</span>}
+        </div>
+      </div>
+      {audit.attemptCount > 1 && <p className="mt-3 text-xs text-muted">Attempt {audit.attemptCount}{audit.nextRetryAt ? ' - Retry at ' + formatDate(audit.nextRetryAt) : ''}</p>}
+      {audit.status === 'FAILED' && <div className="mt-4"><Alert>{audit.errorMessage || 'The audit could not be completed.'}</Alert></div>}
+      {audit.status === 'COMPLETED' && <>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-7 py-7 sm:grid-cols-3 xl:grid-cols-5">
+          <AuditScore label="Overall score" value={audit.overallScore} />
+          {Object.entries(categories).map(([key, label]) => <AuditScore key={key} label={label} value={audit.categoryScores?.[key]} />)}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted">
+          <p>{totalPages} {totalPages === 1 ? 'page' : 'pages'} checked. HTTP and HTML checks.</p>
+          <div aria-label="Score ranges" className="flex flex-wrap gap-4">
+            <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-danger" />0-49</span>
+            <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-warning" />50-89</span>
+            <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-success" />90-100</span>
+          </div>
+        </div>
+      </>}
     </div>
-    {audit.attemptCount > 0 && <p className="text-sm text-muted">Attempt {audit.attemptCount}{audit.nextRetryAt ? ' ? Retry at ' + formatDate(audit.nextRetryAt) : ''}</p>}
-    {audit.status === 'FAILED' && <Alert>{audit.errorMessage || 'The audit could not be completed.'}</Alert>}
     {audit.status === 'COMPLETED' && <>
-      <div className="grid gap-5 sm:grid-cols-[140px_1fr]">
-        <div><h3 className="text-sm text-muted">Overall score</h3><p className="mt-1 text-3xl font-semibold">{audit.overallScore ?? 'Not measured'}{audit.overallScore !== null && <span className="text-sm font-normal text-muted"> / 100</span>}</p></div>
-        <dl className="grid gap-4 sm:grid-cols-2">
-          {Object.entries(categories).map(([key, label]) => <div key={key}>
-            <div className="mb-1 flex justify-between gap-2 text-sm"><dt>{label}</dt><dd>{number(audit.categoryScores?.[key])}</dd></div>
-            {Number.isFinite(audit.categoryScores?.[key]) && <meter min="0" max="100" value={audit.categoryScores[key]} aria-label={label + ' score'} className="block h-2 w-full" />}
-          </div>)}
-        </dl>
-      </div>
-      <p className="text-sm text-muted">{audit.report?.totalPages ?? audit.crawledPages.length} pages crawled. HTTP and HTML checks.</p>
-      <div className="relative overflow-x-auto rounded-lg border border-border">
-        <table className="w-full min-w-[600px] text-left text-sm">
-          <caption className="sr-only">Crawled page metrics</caption>
-          <thead className="bg-canvas text-muted"><tr>{['Page', 'HTTP', 'Response time', 'HTML size', 'HTTPS'].map((label) => <th key={label} scope="col" className="px-4 py-3 font-medium">{label}</th>)}</tr></thead>
-          <tbody className="divide-y divide-border">{audit.crawledPages.map((page) => <tr key={page.url}>
-            <th scope="row" className="max-w-xs break-all px-4 py-3 font-normal">{page.url}{page.errorMessage && <span className="mt-1 block text-danger">{page.errorMessage}</span>}</th>
-            <td className="px-4 py-3">{number(page.metrics?.httpStatus)}</td>
-            <td className="px-4 py-3">{number(page.metrics?.responseTimeMs, ' ms')}</td>
-            <td className="px-4 py-3">{number(page.metrics?.htmlBytes, ' bytes')}</td>
-            <td className="px-4 py-3">{page.metrics?.https === undefined ? 'Not measured' : page.metrics.https ? 'Yes' : 'No'}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
       <PerformanceResults performance={audit.performance} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">Issues</h3>
-        <div className="flex items-center gap-2"><label htmlFor={filterId} className="text-sm text-muted">Severity</label>
-          <select id={filterId} value={severity} onChange={(event) => setSeverity(event.target.value)} className="min-h-11 rounded-lg border border-border bg-surface px-3 text-sm">
-            <option value="ALL">All</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option>
-          </select></div>
-      </div>
-      {!issues.length ? <p className="text-sm text-muted">No issues match this filter.</p> : <ul className="divide-y divide-border rounded-lg border border-border">
-        {issues.map((issue, index) => <li key={issue.code + issue.affectedPage + index} className="space-y-2 p-4">
-          <h4 className="text-sm font-medium">{issue.title}</h4>
-          <p className="text-xs text-muted">{issue.category.replaceAll('_', ' ')} · {issue.severity}</p>
-          <p className="text-sm">{issue.description}</p><p className="break-all text-xs text-muted">{issue.affectedPage}</p>
-          {issue.evidence && <p className="break-words text-sm text-muted">{issue.evidence}</p>}
-          <p className="text-sm">{issue.recommendation}</p>
-        </li>)}
-      </ul>}
+      <section aria-label="Audit findings" className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-5">
+          <h3 className="font-semibold">Issues <span className="ml-1 text-sm font-normal text-muted">({audit.issues.length})</span></h3>
+          <div className="flex items-center gap-2"><label htmlFor={filterId} className="text-sm text-muted">Severity</label>
+            <select id={filterId} value={severity} onChange={(event) => { setSeverity(event.target.value); logs.info('Audit findings filter changed') }} className="min-h-11 rounded-lg border border-border bg-surface px-3 text-sm">
+              <option value="ALL">All</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option>
+            </select></div>
+        </div>
+        {!issues.length ? <p className="p-5 text-sm text-muted">No issues match this filter.</p> : <ul className="divide-y divide-border">
+          {issues.map((issue, index) => <li key={issue.code + issue.affectedPage + index}>
+            <details className="group" open={issue.severity === 'HIGH'}>
+              <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+                <CircleAlert aria-hidden="true" className={'size-4 shrink-0 ' + (severityStyles[issue.severity] || 'text-muted')} />
+                <div className="min-w-0 flex-1"><h4 className="break-words text-sm font-medium">{issue.title}</h4>
+                  <p className="mt-1 text-xs capitalize text-muted">{issue.category.replaceAll('_', ' ').toLowerCase()}</p></div>
+                <span className={'shrink-0 text-xs font-medium capitalize ' + (severityStyles[issue.severity] || 'text-muted')}>{issue.severity.toLowerCase()}</span>
+                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="space-y-3 border-t border-border bg-canvas/50 px-5 py-4 text-sm sm:pl-12">
+                {issue.description?.trim().toLowerCase() !== issue.title.trim().toLowerCase() && <p>{issue.description}</p>}
+                <p className="break-all text-xs text-muted">{issue.affectedPage}</p>
+                {issue.evidence && <p className="break-words text-muted">{issue.evidence}</p>}
+                <div className="border-l-2 border-primary/40 pl-3"><p className="mb-1 text-xs font-medium text-primary">How to fix</p>
+                  <p className="break-words">{issue.recommendation}</p></div>
+              </div>
+            </details>
+          </li>)}
+        </ul>}
+      </section>
+      <details className="group overflow-hidden rounded-xl border border-border bg-surface text-sm">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 p-5 font-semibold [&::-webkit-details-marker]:hidden">
+          Pages checked <span className="flex items-center gap-3 text-muted"><span className="font-normal">{audit.crawledPages.length}</span><ChevronDown aria-hidden="true" className="size-4 transition-transform group-open:rotate-180" /></span>
+        </summary>
+        <div className="relative overflow-x-auto border-t border-border">
+          <table className="w-full min-w-[600px] text-left text-sm">
+            <caption className="sr-only">Crawled page metrics</caption>
+            <thead className="bg-canvas text-muted"><tr>{['Page', 'HTTP', 'Response time', 'HTML size', 'HTTPS'].map((label) => <th key={label} scope="col" className="px-5 py-3 font-medium">{label}</th>)}</tr></thead>
+            <tbody className="divide-y divide-border">{audit.crawledPages.map((page) => <tr key={page.url}>
+              <th scope="row" className="max-w-xs break-all px-5 py-3 font-normal">{page.url}{page.errorMessage && <span className="mt-1 block text-danger">{page.errorMessage}</span>}</th>
+              <td className="px-5 py-3">{number(page.metrics?.httpStatus)}</td><td className="px-5 py-3">{number(page.metrics?.responseTimeMs, ' ms')}</td>
+              <td className="px-5 py-3">{number(page.metrics?.htmlBytes, ' bytes')}</td><td className="px-5 py-3">{page.metrics?.https === undefined ? 'Not measured' : page.metrics.https ? 'Yes' : 'No'}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </details>
       <details className="text-sm text-muted"><summary className="cursor-pointer py-2">Audit limitations</summary>
-        <ul className="mt-2 list-disc space-y-2 pl-5">{audit.report?.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
+        <ul className="mt-2 list-disc space-y-2 pl-5">{audit.report?.limitations?.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
       </details>
     </>}
   </section>
@@ -112,7 +145,7 @@ export default function AuditPanel({ websiteId, website, minAuditIntervalMinutes
       <AuditRunControls key={websiteId} websiteId={websiteId} website={website} minAuditIntervalMinutes={minAuditIntervalMinutes}
         latest={latest.data} onQueued={() => queryClient.invalidateQueries({ queryKey: key })} />}
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-base font-semibold">Audits</h2>
-      <Button variant="outline" loading={history.isFetching || latest.isFetching} onClick={() => { void history.refetch(); void latest.refetch(); if (selected) void detail.refetch() }}>Refresh</Button></div>
+      <Button variant="outline" leadingIcon={RefreshCw} loading={history.isFetching || latest.isFetching} onClick={() => { void history.refetch(); void latest.refetch(); if (selected) void detail.refetch() }}>Refresh</Button></div>
     {!latest.data && website?.status === 'ACTIVE' && <p role="status" className="text-sm text-muted">Initial audit scheduled.</p>}
     {selected && <Button variant="ghost" onClick={() => setSelected(null)}>View latest</Button>}
     {selected && detail.isPending ? <LoadingSpinner label="Loading report" /> : selected && detail.isError
